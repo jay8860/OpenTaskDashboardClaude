@@ -89,7 +89,7 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         "user": {
             "username": user.username,
             "id": user.id,
-            "role": "admin" if user.is_superuser else "user",
+            "role": "superadmin" if user.is_superuser else "user",
             "organizations": [{"name": m.organization.name, "tenant_id": m.organization.tenant_id, "role": m.role} for m in user.memberships]
         }
     }

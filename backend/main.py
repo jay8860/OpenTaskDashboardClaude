@@ -31,7 +31,7 @@ def ensure_superadmin():
                 username=username,
                 email=email,
                 hashed_password=pwd_context.hash(password),
-                role="superadmin",
+                is_superuser=True,
                 is_active=True
             )
             db.add(user)
