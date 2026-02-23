@@ -6,6 +6,12 @@ import AddEmployeeModal from '../components/AddEmployeeModal';
 
 const Employees = () => {
     const [user] = useState(JSON.parse(localStorage.getItem('user')) || { role: 'viewer' });
+
+    // Check Tenant Admin Permissions
+    const tenantId = localStorage.getItem('tenant_id');
+    const currentOrg = user.organizations?.find(o => o.tenant_id === tenantId);
+    const isAdmin = user.role === 'admin' || currentOrg?.role === 'admin';
+
     const [employees, setEmployees] = useState([]);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
@@ -113,7 +119,7 @@ const Employees = () => {
                     <p className="text-slate-500 dark:text-slate-400">Manage staff list for task assignment</p>
                 </div>
 
-                {user.role === 'admin' && (
+                {isAdmin && (
                     <div className="flex gap-3">
                         <button
                             onClick={handleSync}
@@ -176,7 +182,7 @@ const Employees = () => {
                                     </div>
                                 </th>
 
-                                {user.role === 'admin' && (
+                                {isAdmin && (
                                     <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
                                 )}
                             </tr>
@@ -211,7 +217,7 @@ const Employees = () => {
                                                 {emp.display_name}
                                             </div>
                                         </td>
-                                        {user.role === 'admin' && (
+                                        {isAdmin && (
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end gap-2">
                                                     <button

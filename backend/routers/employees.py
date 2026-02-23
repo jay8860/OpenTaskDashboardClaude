@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from database import get_db
-import models
+import tenant_models as models
 from pydantic import BaseModel
 from typing import Optional, List
 
@@ -30,11 +30,11 @@ class EmployeeOut(EmployeeBase):
 # --- Routes ---
 
 @router.get("/", response_model=List[EmployeeOut])
-def get_employees(db: Session = Depends(get_db)):
+def get_employees(tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     return db.query(models.Employee).all()
 
 @router.post("/", response_model=EmployeeOut)
-def create_employee(employee: EmployeeCreate, db: Session = Depends(get_db)):
+def create_employee(employee: EmployeeCreate, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     # Check duplicate display_name
     existing = db.query(models.Employee).filter(models.Employee.display_name == employee.display_name).first()
     if existing:
@@ -47,7 +47,7 @@ def create_employee(employee: EmployeeCreate, db: Session = Depends(get_db)):
     return db_emp
 
 @router.put("/{emp_id}", response_model=EmployeeOut)
-def update_employee(emp_id: int, update: EmployeeUpdate, db: Session = Depends(get_db)):
+def update_employee(emp_id: int, update: EmployeeUpdate, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     emp = db.query(models.Employee).filter(models.Employee.id == emp_id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -67,7 +67,7 @@ def update_employee(emp_id: int, update: EmployeeUpdate, db: Session = Depends(g
     return emp
 
 @router.delete("/{emp_id}")
-def delete_employee(emp_id: int, db: Session = Depends(get_db)):
+def delete_employee(emp_id: int, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     emp = db.query(models.Employee).filter(models.Employee.id == emp_id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, FileText, Settings, LogOut, Sun, Moon, Menu, BarChart3, Users } from 'lucide-react';
+import { LayoutDashboard, FileText, Settings, LogOut, Sun, Moon, Menu, BarChart3, Users, CreditCard, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const Layout = ({ children, user, onLogout }) => {
@@ -17,6 +17,9 @@ const Layout = ({ children, user, onLogout }) => {
         { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
         { icon: Users, label: 'Employees', path: '/employees' },
         { icon: BarChart3, label: 'Analytics', path: '/analytics' },
+        // { icon: CreditCard, label: 'Billing', path: '/billing' },
+        { icon: Settings, label: 'Form Builder', path: '/form-builder' },
+        ...(user?.role === 'admin' ? [{ icon: Shield, label: 'User Management', path: '/admin/users' }] : []),
     ];
 
     return (

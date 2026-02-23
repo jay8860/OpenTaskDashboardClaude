@@ -5,11 +5,22 @@ import Dashboard from './pages/Dashboard';
 import Analytics from './pages/Analytics';
 import Employees from './pages/Employees';
 import ResetPassword from './pages/ResetPassword';
+import Register from './pages/Register';
+import Billing from './pages/Billing';
+import UserManagement from './pages/UserManagement';
+import FormBuilder from './pages/FormBuilder';
+
+
 
 // Protected Route Guard
 const ProtectedRoute = ({ children }) => {
   const user = JSON.parse(localStorage.getItem('user'));
   if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  // SaaS Guard: Ensure tenant is selected
+  const tenantId = localStorage.getItem('tenant_id');
+  if (!tenantId && !window.location.pathname.includes('/register') && user.role !== 'admin') {
     return <Navigate to="/login" replace />;
   }
   return children;
@@ -20,6 +31,7 @@ const App = () => {
     <Router>
       <Routes>
         <Route path="/login" element={<Login onLogin={(u) => console.log(u)} />} />
+        <Route path="/register" element={<Register />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route
           path="/"
@@ -42,6 +54,30 @@ const App = () => {
           element={
             <ProtectedRoute>
               <Analytics />
+            </ProtectedRoute>
+          }
+        />
+        {/* <Route
+          path="/billing"
+          element={
+            <ProtectedRoute>
+              <Billing />
+            </ProtectedRoute>
+          }
+        /> */}
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute>
+              <UserManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/form-builder"
+          element={
+            <ProtectedRoute>
+              <FormBuilder />
             </ProtectedRoute>
           }
         />

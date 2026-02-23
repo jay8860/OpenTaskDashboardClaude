@@ -1,36 +1,60 @@
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
-
-import os
+from fastapi import Header
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
+TENANTS_DIR = os.path.join(DATA_DIR, "tenants")
 
-# Create data directory if it doesn't exist (Critical for Volume mounting or local dev)
-try:
-    os.makedirs(DATA_DIR, exist_ok=True)
-except Exception as e:
-    print(f"Warning: Could not create data directory: {e}")
+# Ensure directories exist
+os.makedirs(DATA_DIR, exist_ok=True)
+os.makedirs(TENANTS_DIR, exist_ok=True)
 
-# Priority: Environment Variable (for Railway/Prod) > Local Persistent SQLite (in data folder)
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{os.path.join(DATA_DIR, 'tasks.db')}")
-
-# Handle Postgres URL format (SQLAlchemy requires postgresql://, Railway gives postgres://)
-if SQLALCHEMY_DATABASE_URL.startswith("postgres://"):
-    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-connect_args = {"check_same_thread": False} if "sqlite" in SQLALCHEMY_DATABASE_URL else {}
-
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args=connect_args
-)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+# --- Main/Global Database (Auth & Organizations) ---
+MAIN_DB_URL = f"sqlite:///{os.path.join(DATA_DIR, 'main.db')}"
+main_engine = create_engine(MAIN_DB_URL, connect_args={"check_same_thread": False})
+MainSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=main_engine)
 
 Base = declarative_base()
 
-def get_db():
+# --- Tenant Database Management ---
+def get_tenant_engine(tenant_id: str):
+    tenant_db_path = os.path.join(TENANTS_DIR, f"tenant_{tenant_id}.db")
+    url = f"sqlite:///{tenant_db_path}"
+    return create_engine(url, connect_args={"check_same_thread": False})
+
+def get_main_db():
+    db = MainSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+from fastapi import Header
+
+# ... (rest of imports)
+
+def get_db(tenant_id: str = Header(None, alias="X-Tenant-ID")):
+    """
+    Dependency to get a tenant-specific DB session.
+    """
+    if not tenant_id:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="X-Tenant-ID header is required")
+    
+    # ensure tenant_id is valid string/path safe
+    tenant_id = os.path.basename(tenant_id)
+    # print(f"DEBUG: Using Tenant DB: {tenant_id}")
+    engine = get_tenant_engine(tenant_id)
+    
+    # We also need to ensure tables exist in the tenant DB
+    import tenant_models 
+    tenant_models.Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     db = SessionLocal()
+    
     try:
         yield db
     finally:

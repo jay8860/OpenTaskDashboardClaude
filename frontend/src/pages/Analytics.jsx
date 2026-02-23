@@ -128,7 +128,7 @@ const Analytics = () => {
     );
 
     return (
-        <Layout user={{ role: 'viewer' }} >
+        <Layout user={JSON.parse(localStorage.getItem('user')) || { role: 'viewer' }}>
             <h1 className="text-3xl font-bold text-slate-800 dark:text-white mb-6">Command Center</h1>
 
             {/* Grid Layout */}

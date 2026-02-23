@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, User, Calendar as CalendarIcon, Moon, Sun } from 'lucide-react';
 
@@ -32,30 +32,39 @@ const Login = ({ onLogin }) => {
     const handleLogin = async (e) => {
         e.preventDefault();
         setError('');
-        setHint('');
+        setLoading(true);
+        try {
+            const data = await api.login({ username, password });
 
-        if (role === 'viewer') {
-            // Mock Login for Viewer
-            const user = { username, role };
-            localStorage.setItem('user', JSON.stringify(user));
-            onLogin(user);
-            navigate('/');
-        } else {
-            // Real Admin Login
-            setLoading(true);
-            try {
-                const data = await api.login({ username, password });
-                localStorage.setItem('user', JSON.stringify(data.user));
-                localStorage.setItem('token', data.access_token);
+            // SaaS Logic: Store User and Token
+            localStorage.setItem('user', JSON.stringify(data.user));
+            localStorage.setItem('token', data.access_token);
+
+            // Check Organizations
+            // Check Organizations
+            const orgs = data.user.organizations || [];
+
+            // Allow admin to bypass org check
+            if (data.user.role === 'admin') {
+                onLogin(data.user);
+                navigate('/admin/users');
+                return;
+            }
+
+            if (orgs.length > 0) {
+                // Auto-select first org for MVP
+                localStorage.setItem('tenant_id', orgs[0].tenant_id);
+                localStorage.setItem('org_name', orgs[0].name);
                 onLogin(data.user);
                 navigate('/');
-            } catch (err) {
-                setError("Invalid credentials.");
-                // Fetch hint automatically on failure? Or just show button?
-                // User asked for "password hint ... there". I'll show a button if it fails.
-            } finally {
-                setLoading(false);
+            } else {
+                setError("No organizations found for this account. Please register an organization.");
+                // Optional: Clear token if no org
             }
+        } catch (err) {
+            setError(err.response?.data?.detail || "Invalid credentials.");
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -70,16 +79,6 @@ const Login = ({ onLogin }) => {
             alert("Error sending link.");
         } finally {
             setLoading(false);
-        }
-    };
-
-    const fetchHint = async () => {
-        if (!username) return setError("Enter username first.");
-        try {
-            const data = await api.getHint(username);
-            setHint(data.hint);
-        } catch (e) {
-            setHint("No hint available.");
         }
     };
 
@@ -99,22 +98,19 @@ const Login = ({ onLogin }) => {
                 {/* Branding */}
                 <div className="flex flex-col items-center gap-3 z-10 mt-8">
                     <div className="bg-white/20 p-3 rounded-xl backdrop-blur-sm shadow-inner">
-                        <span className="text-3xl font-bold tracking-tight">D</span>
+                        <span className="text-3xl font-bold tracking-tight">O</span>
                     </div>
-                    <span className="text-xl font-medium opacity-90 tracking-wide uppercase letter-spacing-2">Dantewada Administration</span>
+                    <span className="text-xl font-medium opacity-90 tracking-wide uppercase letter-spacing-2">OpenTask SaaS</span>
                 </div>
 
                 {/* Center Content */}
                 <div className="flex-1 flex flex-col justify-center items-center z-10 text-center">
                     <div>
                         <h1 className="text-4xl md:text-6xl font-extrabold leading-tight mb-6 tracking-tight drop-shadow-sm">
-                            Task Monitoring <br /> Dashboard
+                            Task Monitoring <br /> SaaS Edition
                         </h1>
-                        <h2 className="text-3xl font-light text-white mb-2">
-                            Jayant Nahata, IAS
-                        </h2>
                         <div className="h-1 w-24 bg-indigo-400 mx-auto rounded-full mb-4 opacity-80"></div>
-                        <p className="opacity-90 text-xl font-medium leading-relaxed">Chief Executive Officer, Zila Panchayat,<br />District Dantewada</p>
+                        <p className="opacity-90 text-xl font-medium leading-relaxed">Modern Task Management <br /> for Organizations</p>
                     </div>
 
                     <div className="mt-10 backdrop-blur-md bg-white/10 p-4 px-8 rounded-full border border-white/20 shadow-2xl">
@@ -127,7 +123,7 @@ const Login = ({ onLogin }) => {
 
                 {/* Copyright */}
                 <div className="text-sm opacity-50 z-10 text-center mb-4">
-                    &copy; {date.getFullYear()} District Administration, Dantewada
+                    &copy; {date.getFullYear()} OpenTaskDashboard. All Rights Reserved.
                 </div>
             </motion.div>
 
@@ -151,25 +147,8 @@ const Login = ({ onLogin }) => {
                         {showForgot ? 'Reset Password' : 'Welcome Back'}
                     </h3>
                     <p className="text-slate-500 dark:text-slate-400 mb-8 text-lg">
-                        {showForgot ? 'Enter your email to receive a reset link.' : 'Please sign in to continue.'}
+                        {showForgot ? 'Enter your email to receive a reset link.' : 'Sign in to your organization dashboard.'}
                     </p>
-
-                    {!showForgot && (
-                        <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-8">
-                            <button
-                                onClick={() => setRole('viewer')}
-                                className={`flex-1 py-3 rounded-lg text-sm font-semibold transition-all shadow-sm ${role === 'viewer' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'}`}
-                            >
-                                Agency View
-                            </button>
-                            <button
-                                onClick={() => setRole('admin')}
-                                className={`flex-1 py-3 rounded-lg text-sm font-semibold transition-all shadow-sm ${role === 'admin' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'}`}
-                            >
-                                Admin View
-                            </button>
-                        </div>
-                    )}
 
                     {showForgot ? (
                         <form onSubmit={handleForgot} className="space-y-6">
@@ -205,7 +184,7 @@ const Login = ({ onLogin }) => {
                     ) : (
                         <form onSubmit={handleLogin} className="space-y-6">
                             <div>
-                                <label className="block text-base font-semibold text-slate-700 dark:text-slate-200 mb-2">Username / Agency</label>
+                                <label className="block text-base font-semibold text-slate-700 dark:text-slate-200 mb-2">Username</label>
                                 <div className="relative group">
                                     <User className="absolute left-4 top-4 h-6 w-6 text-slate-400 group-focus-within:text-indigo-500 transition-colors" />
                                     <input
@@ -214,36 +193,30 @@ const Login = ({ onLogin }) => {
                                         value={username}
                                         onChange={(e) => setUsername(e.target.value)}
                                         className="w-full pl-12 pr-4 py-4 text-lg rounded-xl border-2 border-slate-200 dark:border-slate-700 dark:bg-dark-card dark:text-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all"
-                                        placeholder="Enter your name"
+                                        placeholder="Enter your username"
                                     />
                                 </div>
                             </div>
 
-                            {role === 'admin' && (
-                                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}>
-                                    <label className="block text-base font-semibold text-slate-700 dark:text-slate-200 mb-2">Password</label>
-                                    <div className="relative group">
-                                        <Lock className="absolute left-4 top-4 h-6 w-6 text-slate-400 group-focus-within:text-indigo-500 transition-colors" />
-                                        <input
-                                            type="password"
-                                            required
-                                            value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
-                                            className="w-full pl-12 pr-4 py-4 text-lg rounded-xl border-2 border-slate-200 dark:border-slate-700 dark:bg-dark-card dark:text-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all"
-                                            placeholder="••••••••"
-                                        />
-                                    </div>
-                                    <div className="flex justify-between items-center mt-2 px-1">
-                                        <button type="button" onClick={fetchHint} className="text-sm text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 font-medium">
-                                            Need a hint?
-                                        </button>
-                                        <button type="button" onClick={() => setShowForgot(true)} className="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300">
-                                            Forgot Password?
-                                        </button>
-                                    </div>
-                                    {hint && <div className="text-xs text-amber-600 dark:text-amber-400 mt-1 font-medium bg-amber-50 dark:bg-amber-900/20 p-2 rounded">Hint: {hint}</div>}
-                                </motion.div>
-                            )}
+                            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}>
+                                <label className="block text-base font-semibold text-slate-700 dark:text-slate-200 mb-2">Password</label>
+                                <div className="relative group">
+                                    <Lock className="absolute left-4 top-4 h-6 w-6 text-slate-400 group-focus-within:text-indigo-500 transition-colors" />
+                                    <input
+                                        type="password"
+                                        required
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className="w-full pl-12 pr-4 py-4 text-lg rounded-xl border-2 border-slate-200 dark:border-slate-700 dark:bg-dark-card dark:text-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all"
+                                        placeholder="••••••••"
+                                    />
+                                </div>
+                                <div className="flex justify-end mt-2 px-1">
+                                    <button type="button" onClick={() => setShowForgot(true)} className="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300">
+                                        Forgot Password?
+                                    </button>
+                                </div>
+                            </motion.div>
 
                             {error && <div className="text-red-500 text-center font-medium bg-red-50 dark:bg-red-900/20 p-2 rounded-lg">{error}</div>}
 
@@ -254,6 +227,10 @@ const Login = ({ onLogin }) => {
                             >
                                 {loading ? 'Checking...' : 'Sign In'}
                             </button>
+
+                            <p className="text-center pt-4 text-slate-600 dark:text-slate-400">
+                                Don't have an organization? <Link to="/register" className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline ml-1">Create One</Link>
+                            </p>
                         </form>
                     )}
                 </div>

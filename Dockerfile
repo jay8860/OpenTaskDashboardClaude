@@ -1,5 +1,5 @@
 # Stage 1: Build React Frontend
-FROM node:18-alpine as frontend_build
+FROM node:18-alpine AS frontend_build
 WORKDIR /app/frontend
 
 # Copy package.json and install dependencies
@@ -14,7 +14,7 @@ RUN npm run build
 FROM python:3.11-slim
 WORKDIR /app
 
-# Install System Dependencies (some python packages need build tools)
+# Install System Dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -29,9 +29,15 @@ COPY backend/ ./backend/
 # Copy Built Frontend Assets from Stage 1
 COPY --from=frontend_build /app/frontend/dist ./frontend/dist
 
-# Set Start Command
-# We run from inside /app/backend/ so imports work naturally as they do locally
+# Create persistent data directories for SQLite databases
+# On Railway, mount a volume to /app/backend/data to persist between deploys
+RUN mkdir -p /app/backend/data/tenants
+
+# Run from inside /app/backend/ so relative imports work
 WORKDIR /app/backend
 
-# Default port is 8000, but we use the PORT env var if provided (Railway does this)
+# Expose port (Railway sets $PORT at runtime)
+EXPOSE 8000
+
+# Start server
 CMD uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}

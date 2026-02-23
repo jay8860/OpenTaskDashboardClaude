@@ -2,7 +2,7 @@ import pandas as pd
 import requests
 import io
 from sqlalchemy.orm import Session
-import models
+import tenant_models as models
 from datetime import datetime, timedelta
 import re
 
@@ -32,25 +32,34 @@ TAB_NAME = "To Do (After 01/01/2026)"
 
 # --- Two-Way Sync Logic ---
 import gspread
-from oauth2client.service_account import ServiceAccountCredentials
 import os
 import json
 
+try:
+    from google.oauth2.service_account import Credentials as ServiceAccountCredentials
+    _GOOGLE_AUTH_AVAILABLE = True
+except ImportError:
+    _GOOGLE_AUTH_AVAILABLE = False
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CREDENTIALS_FILE = os.path.join(BASE_DIR, "../credentials.json") # Search in root or backend
+CREDENTIALS_FILE = os.path.join(BASE_DIR, "../credentials.json")
 if not os.path.exists(CREDENTIALS_FILE):
-     CREDENTIALS_FILE = os.path.join(BASE_DIR, "credentials.json")
+    CREDENTIALS_FILE = os.path.join(BASE_DIR, "credentials.json")
 
 SCOPE = ['https://spreadsheets.google.com/feeds', 'https://www.googleapis.com/auth/drive']
 
 def get_gspread_client():
-    print(f"DEBUG: Attempting to authenticate with Google Sheets...")
+    if not _GOOGLE_AUTH_AVAILABLE:
+        print("WARNING: google-auth not installed. Google Sheets sync unavailable.")
+        return None
+
+    print("DEBUG: Attempting to authenticate with Google Sheets...")
     # 1. Try Environment Variable (Best for Production/Hosting)
     json_creds = os.environ.get("GOOGLE_CREDENTIALS_JSON")
     if json_creds:
         try:
             creds_dict = json.loads(json_creds)
-            creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, SCOPE)
+            creds = ServiceAccountCredentials.from_service_account_info(creds_dict, scopes=SCOPE)
             client = gspread.authorize(creds)
             print("DEBUG: Authenticated via GOOGLE_CREDENTIALS_JSON env var.")
             return client
@@ -63,7 +72,7 @@ def get_gspread_client():
         print(f"ERROR: Credentials file not found at {CREDENTIALS_FILE}")
         return None
     try:
-        creds = ServiceAccountCredentials.from_json_keyfile_name(CREDENTIALS_FILE, SCOPE)
+        creds = ServiceAccountCredentials.from_service_account_file(CREDENTIALS_FILE, scopes=SCOPE)
         client = gspread.authorize(creds)
         print("DEBUG: Authenticated via local credentials.json file.")
         return client
@@ -589,11 +598,6 @@ def push_portal_to_sheet(db: Session):
         return {"error": str(e)}
 
 
-if __name__ == "__main__":
-    # Test Run
-    from database import SessionLocal
-    db = SessionLocal()
-    from database import engine, Base
-    Base.metadata.create_all(bind=engine)
-    # print(sync_data(db)) # Deprecated
-    print(push_portal_to_sheet(db))
+# Test Run block disabled for SaaS
+# if __name__ == "__main__":
+#     ...

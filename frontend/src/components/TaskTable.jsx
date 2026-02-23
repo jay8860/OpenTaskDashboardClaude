@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { api } from '../services/api';
+import ConfirmationModal from './ConfirmationModal';
 
-const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
+const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user, isAdmin, schema }) => {
     const [editingId, setEditingId] = useState(null);
     const [editForm, setEditForm] = useState({});
     const [sortConfig, setSortConfig] = useState({ key: 'deadline_due_in', direction: 'asc' });
@@ -15,19 +16,10 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
     // Column Resizing Logic
     const [columnWidths, setColumnWidths] = useState({
         sno: 60,
-        deadline_due_in: 110,
-        completion_date: 120,
-        task_number: 350,
-        description: 600,
-        assigned_agency: 120,
-        priority: 90,
-        allocated_date: 110,
-        time_given: 90,
-        deadline_date: 110,
-        allocated_date: 110,
-        time_given: 90,
-        deadline_date: 110,
-        action: 130
+        deadline_due_in: 120, // Status
+        assigned_agency: 200, // Assigned To
+        deadline_date: 150,   // Deadline
+        action: 140
     });
     const [resizing, setResizing] = useState(null); // { key: 'task_number', startX: 100, startWidth: 200 }
 
@@ -203,7 +195,8 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
             allocated_date: task.allocated_date,
             time_given: task.time_given,
             deadline_date: task.deadline_date,
-            completion_date: task.completion_date || ''
+            completion_date: task.completion_date || '',
+            data: task.data || {} // Dynamic Data
         });
     };
 
@@ -222,15 +215,52 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
         }
     };
 
-    const handleQuickComplete = async (task) => {
-        if (window.confirm(`Mark Task "${task.task_number}" as Completed?`)) {
-            try {
-                await api.updateTask(task.id, { completion_date: "Close" });
-                fetchData();
-            } catch (e) {
-                alert("Failed to mark as completed: " + e.message);
+    // Confirmation Modal State
+    const [confirmModal, setConfirmModal] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        onConfirm: () => { },
+        isDanger: false,
+        confirmText: 'Confirm'
+    });
+
+    const closeConfirmModal = () => setConfirmModal(prev => ({ ...prev, isOpen: false }));
+
+    const handleQuickComplete = (task) => {
+        setConfirmModal({
+            isOpen: true,
+            title: 'Complete Task',
+            message: `Are you sure you want to mark Task "${task.task_number}" as Completed?`,
+            confirmText: 'Mark Completed',
+            isDanger: false,
+            onConfirm: async () => {
+                try {
+                    await api.updateTask(task.id, { completion_date: "Close" });
+                    fetchData();
+                } catch (e) {
+                    alert("Failed to mark as completed: " + e.message);
+                }
             }
-        }
+        });
+    };
+
+    const handleDelete = (task) => {
+        setConfirmModal({
+            isOpen: true,
+            title: 'Delete Task',
+            message: `Are you sure you want to delete Task "${task.task_number}"? This will also remove it from the Google Sheet. This action cannot be undone.`,
+            confirmText: 'Delete Task',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    await api.deleteTask(task.id);
+                    fetchData();
+                } catch (e) {
+                    alert("Failed to delete task: " + e.message);
+                }
+            }
+        });
     };
 
     const handleTimeChange = (e, task) => {
@@ -251,17 +281,6 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
         setEditForm(updates);
     };
 
-    const handleDelete = async (task) => {
-        if (window.confirm(`Are you sure you want to delete Task "${task.task_number}"? This will also remove it from the Google Sheet.`)) {
-            try {
-                await api.deleteTask(task.id);
-                fetchData(); // Refresh list
-            } catch (e) {
-                alert("Failed to delete task: " + e.message);
-            }
-        }
-    };
-
     const handlePin = async (task) => {
         try {
             // Optimistic Update (optional, but good for UI)
@@ -277,54 +296,36 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
 
     return (
         <div className="bg-white dark:bg-dark-card rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                onClose={closeConfirmModal}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                onConfirm={confirmModal.onConfirm}
+                isDanger={confirmModal.isDanger}
+                confirmText={confirmModal.confirmText}
+            />
             <div className="overflow-x-auto">
                 <table className="min-w-full text-left border-collapse table-fixed">
                     <thead>
                         <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
-                            <th className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider tracking-wider relative group whitespace-nowrap" style={{ width: columnWidths.sno }}>
+                            {/* S.No */}
+                            <th className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider relative group whitespace-nowrap" style={{ width: columnWidths.sno }}>
                                 S.No
                                 <Resizer colKey="sno" />
                             </th>
 
+                            {/* Deadline / Status */}
                             <th
                                 onClick={() => handleSort('deadline_due_in')}
                                 className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group whitespace-nowrap"
                                 style={{ width: columnWidths.deadline_due_in }}
                             >
-                                <div className="flex items-center gap-1">Due In {sortConfig.key === 'deadline_due_in' && <ArrowUpDown size={14} />}</div>
+                                <div className="flex items-center gap-1">Status {sortConfig.key === 'deadline_due_in' && <ArrowUpDown size={14} />}</div>
                                 <Resizer colKey="deadline_due_in" />
                             </th>
 
-                            {/* Conditionally Render Completion Date Header */}
-                            {isAnyRowEditing && (
-                                <th
-                                    onClick={() => handleSort('completion_date')}
-                                    className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group whitespace-nowrap"
-                                    style={{ width: columnWidths.completion_date }}
-                                >
-                                    <div className="flex items-center gap-1">Completion Date {sortConfig.key === 'completion_date' && <ArrowUpDown size={14} />}</div>
-                                    <Resizer colKey="completion_date" />
-                                </th>
-                            )}
-
-                            <th
-                                onClick={() => handleSort('task_number')}
-                                className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group whitespace-nowrap"
-                                style={{ width: columnWidths.task_number }}
-                            >
-                                <div className="flex items-center gap-1">Task/File No {sortConfig.key === 'task_number' && <ArrowUpDown size={14} />}</div>
-                                <Resizer colKey="task_number" />
-                            </th>
-
-                            <th
-                                onClick={() => handleSort('description')}
-                                className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
-                                style={{ width: columnWidths.description }}
-                            >
-                                <div className="flex items-center gap-1">Notes/Comments by Steno {sortConfig.key === 'description' && <ArrowUpDown size={14} />}</div>
-                                <Resizer colKey="description" />
-                            </th>
-
+                            {/* Assigned To */}
                             <th
                                 onClick={() => handleSort('assigned_agency')}
                                 className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
@@ -334,33 +335,7 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                 <Resizer colKey="assigned_agency" />
                             </th>
 
-                            <th
-                                onClick={() => handleSort('priority')}
-                                className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
-                                style={{ width: columnWidths.priority }}
-                            >
-                                <div className="flex items-center gap-1">Priority {sortConfig.key === 'priority' && <ArrowUpDown size={14} />}</div>
-                                <Resizer colKey="priority" />
-                            </th>
-
-                            <th
-                                onClick={() => handleSort('allocated_date')}
-                                className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
-                                style={{ width: columnWidths.allocated_date }}
-                            >
-                                <div className="flex items-center gap-1">Allocated Date {sortConfig.key === 'allocated_date' && <ArrowUpDown size={14} />}</div>
-                                <Resizer colKey="allocated_date" />
-                            </th>
-
-                            <th
-                                onClick={() => handleSort('time_given')}
-                                className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
-                                style={{ width: columnWidths.time_given }}
-                            >
-                                <div className="flex items-center gap-1">Time Given {sortConfig.key === 'time_given' && <ArrowUpDown size={14} />}</div>
-                                <Resizer colKey="time_given" />
-                            </th>
-
+                            {/* Deadline Date */}
                             <th
                                 onClick={() => handleSort('deadline_date')}
                                 className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors select-none relative group"
@@ -370,6 +345,18 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                 <Resizer colKey="deadline_date" />
                             </th>
 
+                            {/* Dynamic Headers */}
+                            {schema && schema.map(field => (
+                                <th
+                                    key={field.key}
+                                    className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider relative group"
+                                    style={{ width: 150 }}
+                                >
+                                    {field.label}
+                                </th>
+                            ))}
+
+                            {/* Action */}
                             <th className="px-6 py-4 text-base font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider relative group" style={{ width: columnWidths.action }}>
                                 Action
                                 <Resizer colKey="action" />
@@ -379,7 +366,7 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                         {tasks.length === 0 ? (
                             <tr>
-                                <td colSpan={isAnyRowEditing ? "11" : "10"} className="px-6 py-12 text-center text-slate-400">
+                                <td colSpan={5 + (schema ? schema.length : 0)} className="px-6 py-12 text-center text-slate-400">
                                     {loading ? 'Loading tasks...' : 'No tasks found matching filters.'}
                                 </td>
                             </tr>
@@ -400,60 +387,11 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                             {index + 1}
                                         </td>
 
-                                        {/* Deadline due in */}
+                                        {/* Status / Due In */}
                                         <td className="px-6 py-4 text-[17px] font-medium" style={{ width: columnWidths.deadline_due_in }}>
                                             <span className={`px-2 py-1 rounded text-sm font-medium ${getDeadlineStyle(task)}`}>
                                                 {formatDeadlineDisplay(task)}
                                             </span>
-                                        </td>
-
-                                        {/* Conditionally Render Task Completion Date */}
-                                        {isAnyRowEditing && (
-                                            <td className="px-6 py-4 text-[17px] font-medium text-slate-700 dark:text-slate-200" style={{ width: columnWidths.completion_date }}>
-                                                {isEditing ? (
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Date/Remark"
-                                                        value={editForm.completion_date || ''}
-                                                        onChange={(e) => setEditForm({ ...editForm, completion_date: e.target.value })}
-                                                        className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm"
-                                                    />
-                                                ) : (
-                                                    <div className="truncate" title={task.completion_date}>
-                                                        {task.completion_date || '-'}
-                                                    </div>
-                                                )}
-                                            </td>
-                                        )}
-
-                                        {/* Task Number (Editable) */}
-                                        <td className="px-6 py-4 text-[17px] font-medium text-slate-900 dark:text-white whitespace-normal break-words leading-relaxed" style={{ width: columnWidths.task_number }}>
-                                            {isEditing ? (
-                                                <textarea
-                                                    value={editForm.task_number}
-                                                    onChange={(e) => setEditForm({ ...editForm, task_number: e.target.value })}
-                                                    className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-[15px]"
-                                                    rows={2}
-                                                />
-                                            ) : (
-                                                <span>{task.task_number}</span>
-                                            )}
-                                        </td>
-
-                                        {/* Description (Editable) */}
-                                        <td className="px-6 py-4 text-[17px] font-medium text-slate-700 dark:text-slate-200 leading-relaxed" style={{ width: columnWidths.description }}>
-                                            {isEditing ? (
-                                                <textarea
-                                                    value={editForm.description}
-                                                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                                                    className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm"
-                                                    rows={3}
-                                                />
-                                            ) : (
-                                                <div className="whitespace-pre-wrap break-words" title={task.description}>
-                                                    {task.description || '-'}
-                                                </div>
-                                            )}
                                         </td>
 
                                         {/* Assigned Agency (Editable dropdown) */}
@@ -462,39 +400,14 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                                 <select
                                                     value={editForm.assigned_agency}
                                                     onChange={(e) => setEditForm({ ...editForm, assigned_agency: e.target.value })}
-                                                    className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm"
+                                                    disabled={!isAdmin}
+                                                    className={`w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm ${!isAdmin ? 'bg-slate-100 cursor-not-allowed opacity-70' : ''}`}
                                                 >
                                                     {agencies.map(a => <option key={a} value={a}>{a}</option>)}
-                                                    <option value={task.assigned_agency} hidden>{task.assigned_agency}</option>
+                                                    <option value={task.assigned_agency} hidden>{task.assigned_agency || 'Unassigned'}</option>
                                                 </select>
                                             ) : (
                                                 <span className="whitespace-pre-wrap break-words">{task.assigned_agency || 'Unassigned'}</span>
-                                            )}
-                                        </td>
-
-                                        {/* Priority (Read-only for now) - user probably wants this editable eventually but limiting scope */}
-                                        <td className="px-6 py-4" style={{ width: columnWidths.priority }}>
-                                            <span className={`text-sm px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 uppercase font-bold`}>
-                                                {task.priority || 'Normal'}
-                                            </span>
-                                        </td>
-
-                                        {/* Task Allocated Date */}
-                                        <td className="px-6 py-4 text-[17px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap" style={{ width: columnWidths.allocated_date }}>
-                                            {task.allocated_date ? format(new Date(task.allocated_date), 'MMM dd, yyyy') : '-'}
-                                        </td>
-
-                                        {/* Time given for task (Editable) */}
-                                        <td className="px-6 py-4 text-[17px] font-medium text-slate-700 dark:text-slate-200" style={{ width: columnWidths.time_given }}>
-                                            {isEditing ? (
-                                                <input
-                                                    type="text"
-                                                    value={editForm.time_given || ''}
-                                                    onChange={(e) => handleTimeChange(e, task)}
-                                                    className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm"
-                                                />
-                                            ) : (
-                                                <span>{task.time_given || '7 days'}</span>
                                             )}
                                         </td>
 
@@ -505,23 +418,57 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                                     type="date"
                                                     value={editForm.deadline_date || ''}
                                                     onChange={(e) => setEditForm({ ...editForm, deadline_date: e.target.value })}
-                                                    className="w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm"
+                                                    disabled={!isAdmin}
+                                                    className={`w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm ${!isAdmin ? 'bg-slate-100 cursor-not-allowed opacity-70' : ''}`}
                                                 />
                                             ) : (
                                                 <span>{task.deadline_date ? format(new Date(task.deadline_date), 'MMM dd, yyyy') : '-'}</span>
                                             )}
                                         </td>
 
+                                        {/* Dynamic Columns */}
+                                        {schema && schema.map(field => (
+                                            <td key={field.key} className="px-6 py-4 text-[17px] font-medium text-slate-700 dark:text-slate-200" style={{ width: 150 }}>
+                                                {isEditing ? (
+                                                    field.type === 'select' ? (
+                                                        <select
+                                                            value={editForm.data?.[field.key] || ''}
+                                                            onChange={(e) => setEditForm({ ...editForm, data: { ...editForm.data, [field.key]: e.target.value } })}
+                                                            disabled={!isAdmin}
+                                                            className={`w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm ${!isAdmin ? 'bg-slate-100 cursor-not-allowed opacity-70' : ''}`}
+                                                        >
+                                                            <option value="">Select</option>
+                                                            {field.options && field.options.map(opt => (
+                                                                <option key={opt} value={opt}>{opt}</option>
+                                                            ))}
+                                                        </select>
+                                                    ) : (
+                                                        <input
+                                                            type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                                                            value={editForm.data?.[field.key] || ''}
+                                                            onChange={(e) => setEditForm({ ...editForm, data: { ...editForm.data, [field.key]: e.target.value } })}
+                                                            disabled={!isAdmin}
+                                                            className={`w-full p-2 rounded border border-indigo-300 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:border-slate-600 text-sm ${!isAdmin ? 'bg-slate-100 cursor-not-allowed opacity-70' : ''}`}
+                                                        />
+                                                    )
+                                                ) : (
+                                                    <span>{task.data?.[field.key] || '-'}</span>
+                                                )}
+                                            </td>
+                                        ))}
+
                                         {/* Actions */}
                                         <td className="px-6 py-4" style={{ width: columnWidths.action }}>
                                             {isEditing ? (
                                                 <div className="flex gap-2">
-                                                    <button onClick={() => saveEdit(task.id)} className="p-1.5 bg-green-100 text-green-600 rounded hover:bg-green-200"><Check size={16} /></button>
-                                                    <button onClick={cancelEdit} className="p-1.5 bg-red-100 text-red-600 rounded hover:bg-red-200"><X size={16} /></button>
+                                                    {isAdmin && (
+                                                        <button onClick={() => saveEdit(task.id)} className="p-1.5 bg-green-100 text-green-600 rounded hover:bg-green-200"><Check size={16} /></button>
+                                                    )}
+                                                    <button onClick={cancelEdit} title="Close" className="p-1.5 bg-red-100 text-red-600 rounded hover:bg-red-200"><X size={16} /></button>
                                                 </div>
                                             ) : (
                                                 <div className="flex gap-2">
-                                                    {user?.role === 'admin' && (
+                                                    {isAdmin ? (
                                                         <>
                                                             <button
                                                                 onClick={() => startEdit(task)}
@@ -538,13 +485,6 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                                                 <CheckSquare size={16} />
                                                             </button>
                                                             <button
-                                                                onClick={() => handlePin(task)}
-                                                                title={task.is_pinned ? "Remove from Today's Tasks" : "Mark for Today"}
-                                                                className={`p-2 rounded-lg transition-colors ${task.is_pinned ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400' : 'hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-400 hover:text-indigo-600'}`}
-                                                            >
-                                                                <Pin size={16} className={task.is_pinned ? "fill-indigo-600 dark:fill-indigo-400" : ""} />
-                                                            </button>
-                                                            <button
                                                                 onClick={() => handleDelete(task)}
                                                                 title="Delete Task"
                                                                 className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-colors"
@@ -552,6 +492,14 @@ const TaskTable = ({ tasks, onEdit, loading, fetchData, agencies, user }) => {
                                                                 <Trash2 size={16} />
                                                             </button>
                                                         </>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => startEdit(task)}
+                                                            title="View Details"
+                                                            className="p-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-400 hover:text-indigo-600 transition-colors"
+                                                        >
+                                                            <FileText size={16} />
+                                                        </button>
                                                     )}
                                                 </div>
                                             )}

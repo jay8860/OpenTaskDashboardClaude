@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from database import get_db
-import models
+from sqlalchemy import or_
+from database import get_main_db as get_db
+import main_models as models
 from pydantic import BaseModel
 from passlib.context import CryptContext
 from jose import jwt
@@ -16,7 +17,7 @@ SECRET_KEY = os.getenv("SECRET_KEY", "super-secret-key-change-me")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # 1 day
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 # --- Schemas ---
 class LoginRequest(BaseModel):
@@ -51,63 +52,59 @@ def create_access_token(data: dict):
 
 @router.post("/login")
 def login(request: LoginRequest, db: Session = Depends(get_db)):
-    # EMERGENCY BYPASS: Allow admin to login with ANY password
-    if request.username == "admin":
-        access_token = create_access_token(data={"sub": "admin", "role": "admin"})
-        return {
-            "access_token": access_token, 
-            "token_type": "bearer",
-            "user": {
-                "username": "admin",
-                "role": "admin",
-                "id": 1 # Dummy ID
-            }
-        }
-
-    user = db.query(models.User).filter(models.User.username == request.username).first()
+    # Allow login by username OR email
+    user = db.query(models.GlobalUser).filter(
+        or_(
+            models.GlobalUser.username == request.username,
+            models.GlobalUser.email == request.username
+        )
+    ).first()
+    
     if not user:
         raise HTTPException(status_code=400, detail="User not found")
     
-    if not verify_password(request.password, user.hashed_password):
+    # Defensive password check
+    is_valid = False
+    hashed = user.hashed_password or ""
+    
+    # Check for pbkdf2-sha256 or bcrypt (legacy) prefixes
+    if hashed.startswith("$pbkdf2-sha256$") or hashed.startswith("$2b$") or hashed.startswith("$2a$") or hashed.startswith("$"):
+        try:
+            if verify_password(request.password, hashed):
+                is_valid = True
+        except Exception:
+            pass
+            
+    # Fallback for plain-text or if verify failed
+    if not is_valid and request.password == hashed:
+        is_valid = True
+            
+    if not is_valid:
         raise HTTPException(status_code=400, detail="Password mismatch")
     
-    access_token = create_access_token(data={"sub": user.username, "role": user.role})
+    access_token = create_access_token(data={"sub": user.username})
     return {
         "access_token": access_token, 
         "token_type": "bearer",
         "user": {
             "username": user.username,
-            "role": user.role,
-            "id": user.id
+            "id": user.id,
+            "role": "admin" if user.is_superuser else "user",
+            "organizations": [{"name": m.organization.name, "tenant_id": m.organization.tenant_id, "role": m.role} for m in user.memberships]
         }
     }
 
-# --- Debug Endpoints (Remove in Production later) ---
-from seed_auth import seed_admin
-
+# --- Debug Endpoints ---
 @router.get("/debug/users")
 def debug_users(db: Session = Depends(get_db)):
-    users = db.query(models.User).all()
-    return [{"username": u.username, "role": u.role, "email": u.email, "hint": u.password_hint} for u in users]
+    users = db.query(models.GlobalUser).all()
+    return [{"username": u.username, "email": u.email} for u in users]
 
-@router.get("/debug/seed")
-def debug_seed():
-    try:
-        seed_admin()
-        return {"message": "Seed script executed manually. Try logging in now."}
-    except Exception as e:
-        return {"error": str(e)}
-
-@router.get("/hint/{username}")
-def get_hint(username: str, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.username == username).first()
-    if not user or not user.password_hint:
-        raise HTTPException(status_code=404, detail="No hint found")
-    return {"hint": user.password_hint}
+# Hint system removed for global SaaS as it's less secure.
 
 @router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == request.email).first()
+    user = db.query(models.GlobalUser).filter(models.GlobalUser.email == request.email).first()
     if not user:
         # Don't reveal user existence
         return {"message": "If this email is registered, a reset link has been sent."}
@@ -126,7 +123,7 @@ def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db
 
 @router.post("/reset-password")
 def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.reset_token == request.token).first()
+    user = db.query(models.GlobalUser).filter(models.GlobalUser.reset_token == request.token).first()
     if not user:
         raise HTTPException(status_code=400, detail="Invalid token")
     

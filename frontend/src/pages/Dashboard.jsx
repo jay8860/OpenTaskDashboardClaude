@@ -23,6 +23,7 @@ const Dashboard = () => {
     const [summary, setSummary] = useState('');
     const [summaryLoading, setSummaryLoading] = useState(false);
     const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
+    const [schema, setSchema] = useState([]); // Dynamic Form Schema
 
     // Filters
     const location = useLocation();
@@ -46,15 +47,29 @@ const Dashboard = () => {
             if (selectedAgency.length > 0) filters.agency = selectedAgency.join(',');
             if (selectedStatus.length > 0) filters.status = selectedStatus.join(',');
 
-            const [tasksData, statsData, employeesData] = await Promise.all([
+            // Fetch Schema only once or infrequently? For now, fetch every time to be safe.
+            // Or only if we have tenant_id.
+            const tenantId = localStorage.getItem('tenant_id');
+            const promises = [
                 api.getTasks(filters),
                 api.getStats(),
                 api.getEmployees()
-            ]);
+            ];
+
+            if (tenantId) {
+                promises.push(api.getSchema(tenantId));
+            }
+
+            const results = await Promise.all(promises);
+            const tasksData = results[0];
+            const statsData = results[1];
+            const employeesData = results[2];
+            const schemaData = tenantId ? results[3] : { schema: [] };
 
             setTasks(tasksData);
             setStats(statsData);
             setAllEmployees(employeesData.map(e => e.display_name).sort());
+            setSchema(schemaData.schema || []);
         } catch (error) {
             console.error("Failed to fetch data:", error);
             // Don't alert on silent polling errors to avoid spamming user
@@ -104,119 +119,90 @@ const Dashboard = () => {
         }
     };
 
+    import jsPDF from 'jspdf';
+    import 'jspdf-autotable';
+
+    // ... inside component ...
+
     const handleExportExcel = () => {
-        const ws = XLSX.utils.json_to_sheet(tasks.map(t => ({
-            "Task No": t.task_number,
-            "Description": t.description,
-            "Assigned To": t.assigned_agency,
-            "Deadline": t.deadline_date,
-            "Status": t.status,
-            "Priority": t.priority
-        })));
+        const dataToExport = tasks.map(t => ({
+            "Task No": t.task_number || '-',
+            "Description": t.description || '-',
+            "Assigned To": t.assigned_agency || 'Unassigned',
+            "Deadline": t.deadline_date || '-',
+            "Status": t.status || 'Pending',
+            "Priority": t.priority || '-',
+            ...(t.data || {}) // Dynamic fields
+        }));
+        const ws = XLSX.utils.json_to_sheet(dataToExport);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Tasks");
-        XLSX.writeFile(wb, "dantewada_tasks.xlsx");
+        XLSX.writeFile(wb, `tasks_export_${new Date().toISOString().split('T')[0]}.xlsx`);
     };
 
-    const handleGenerateSummary = async () => {
-        setSummaryLoading(true);
-        setIsSummaryModalOpen(true);
-        setSummary(''); // Clear old
-        try {
-            const data = await api.getExecutiveSummary();
-            setSummary(data.summary);
-        } catch (e) {
-            setSummary("Failed to generate summary. Please ensure the backend is running and Gemini API key is configured.");
-        } finally {
-            setSummaryLoading(false);
-        }
+    const handleExportPDF = () => {
+        const doc = new jsPDF();
+        doc.text("Task Report", 14, 15);
+        doc.setFontSize(10);
+        doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 22);
+
+        const tableColumn = ["S.No", "Task No", "Assigned To", "Deadline", "Status"];
+        const tableRows = [];
+
+        tasks.forEach((task, index) => {
+            const taskData = [
+                index + 1,
+                task.task_number || '-',
+                task.assigned_agency || 'Unassigned',
+                task.deadline_date || '-',
+                task.status || 'Pending'
+            ];
+            tableRows.push(taskData);
+        });
+
+        doc.autoTable({
+            head: [tableColumn],
+            body: tableRows,
+            startY: 25,
+        });
+
+        doc.save(`tasks_report_${new Date().toISOString().split('T')[0]}.pdf`);
     };
 
+    // ... inside render ...
+    <div className="flex gap-2">
+        <button
+            onClick={handleExportExcel}
+            className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 text-green-700 dark:text-green-400 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+        >
+            <FileDown size={18} />
+            Excel
+        </button>
+        <button
+            onClick={handleExportPDF}
+            className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 text-red-700 dark:text-red-400 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+        >
+            <FileDown size={18} />
+            PDF
+        </button>
+    </div>
 
-    const agencies = stats.by_agency ? stats.by_agency.map(a => a.name) : [];
+    {
+        isAdmin && (
+            <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-500/30"
+            >
+                <Plus size={18} />
+                Add Task
+            </button>
+        )
+    }
+                </div >
+            </div >
 
-    const handleStatClick = (type) => {
-        if (type === 'Total') {
-            resetFilters();
-        } else {
-            setSelectedStatus([type]);
-        }
-    };
-
-    const resetFilters = () => {
-        setSearch('');
-        setSelectedStatus([]);
-        setSelectedAgency([]);
-    };
-
-    return (
-        <Layout user={user} onLogout={handleLogout}>
-            <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-800 dark:text-white mb-2">Dashboard</h1>
-                    <p className="text-slate-500 dark:text-slate-400">Welcome back, {user.username || 'Officer'}</p>
-                </div>
-
-                <div className="flex gap-2">
-                    {/* Tab Switcher */}
-                    <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl flex items-center mr-4">
-                        <button
-                            onClick={() => setActiveTab('all')}
-                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === 'all' ? 'bg-white dark:bg-dark-card shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
-                        >
-                            All Tasks
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('today')}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === 'today' ? 'bg-white dark:bg-dark-card shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
-                        >
-                            <Pin size={14} className={activeTab === 'today' ? 'fill-indigo-600 dark:fill-indigo-400' : ''} />
-                            Today's Tasks
-                        </button>
-                    </div>
-
-                    <button
-                        onClick={handleGenerateSummary}
-                        className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:from-purple-700 hover:to-indigo-700 transition-all shadow-lg shadow-indigo-500/20"
-                    >
-                        <Sparkles size={18} className={summaryLoading ? 'animate-pulse' : ''} />
-                        AI Summary
-                    </button>
-
-                    {/* Only Admin can Sync */}
-                    {user.role === 'admin' && (
-                        <button
-                            onClick={handleSync}
-                            disabled={loading}
-                            className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-xl hover:bg-slate-700 transition-colors shadow-lg shadow-slate-500/20"
-                        >
-                            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-                            Sync
-                        </button>
-                    )}
-
-                    <button
-                        onClick={handleExportExcel}
-                        className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                    >
-                        <FileDown size={18} />
-                        Export
-                    </button>
-
-                    {user.role === 'admin' && (
-                        <button
-                            onClick={() => setIsAddModalOpen(true)}
-                            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-500/30"
-                        >
-                            <Plus size={18} />
-                            Add Task
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    {/* Stats Grid */ }
+    < div className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8" >
                 <StatCard
                     title="Total Tasks"
                     value={stats.total}
@@ -249,10 +235,10 @@ const Dashboard = () => {
                     delay={3}
                     onClick={() => handleStatClick('Overdue')}
                 />
-            </div>
+            </div >
 
-            {/* Filter Bar */}
-            <div className="flex flex-col md:flex-row gap-4 mb-6 bg-white dark:bg-dark-card p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+    {/* Filter Bar */ }
+    < div className = "flex flex-col md:flex-row gap-4 mb-6 bg-white dark:bg-dark-card p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm" >
                 <div className="flex-1 relative">
                     <Search className="absolute left-3 top-2.5 h-5 w-5 text-slate-400" />
                     <input
@@ -291,110 +277,115 @@ const Dashboard = () => {
                         </button>
                     )}
                 </div>
-            </div>
+            </div >
 
-            {/* Tasks Table */}
-            <TaskTable
-                tasks={activeTab === 'today' ? tasks.filter(t => t.is_pinned) : tasks}
-                loading={loading}
-                fetchData={fetchData}
-                agencies={allEmployees.length > 0 ? allEmployees : agencies} // Use full list for editing dropdowns too
-                user={user}
-                onEdit={(task) => console.log("Edit", task)}
-            />
+    {/* Tasks Table */ }
+    < TaskTable
+tasks = { activeTab === 'today' ? tasks.filter(t => t.is_pinned) : tasks}
+loading = { loading }
+fetchData = { fetchData }
+agencies = { allEmployees.length > 0 ? allEmployees : agencies } // Use full list for editing dropdowns too
+user = { user }
+isAdmin = { isAdmin }
+onEdit = {(task) => console.log("Edit", task)}
+schema = { schema }
+    />
 
-            <AddTaskModal
-                isOpen={isAddModalOpen}
-                onClose={() => setIsAddModalOpen(false)}
-                onAdd={handleAddTask}
-                agencies={allEmployees.length > 0 ? allEmployees : agencies}
-            />
+    <AddTaskModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onAdd={handleAddTask}
+        agencies={allEmployees.length > 0 ? allEmployees : agencies}
+        schema={schema}
+    />
 
-            {/* AI Summary Modal */}
-            {isSummaryModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                    <div className="bg-white dark:bg-dark-card w-full max-w-3xl max-h-[80vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 dark:border-slate-700">
-                        <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-indigo-100 dark:bg-indigo-900/30 rounded-xl text-indigo-600 dark:text-indigo-400">
-                                    <Sparkles size={24} />
-                                </div>
-                                <h3 className="text-xl font-bold dark:text-white">Executive AI Summary</h3>
-                            </div>
-                            <button onClick={() => setIsSummaryModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                                <XCircle size={24} />
-                            </button>
+{/* AI Summary Modal */ }
+{
+    isSummaryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white dark:bg-dark-card w-full max-w-3xl max-h-[80vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 dark:border-slate-700">
+                <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 bg-indigo-100 dark:bg-indigo-900/30 rounded-xl text-indigo-600 dark:text-indigo-400">
+                            <Sparkles size={24} />
                         </div>
-
-                        <div className="flex-1 overflow-y-auto p-8">
-                            {summaryLoading ? (
-                                <div className="space-y-4 animate-pulse">
-                                    <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-3/4"></div>
-                                    <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full"></div>
-                                    <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-5/6"></div>
-                                    <div className="pt-8 h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
-                                    <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full"></div>
-                                </div>
-                            ) : (
-                                <div className="prose dark:prose-invert max-w-none">
-                                    <div className="whitespace-pre-wrap text-slate-700 dark:text-slate-300 leading-relaxed font-sans text-lg">
-                                        {summary.split('\n').map((line, i) => {
-                                            const trimmedLine = line.trim();
-
-                                            // 1. Detect Standard Headers (### HEADER ###)
-                                            if (trimmedLine.startsWith('###') && trimmedLine.endsWith('###')) {
-                                                const headerText = trimmedLine.replace(/###/g, '').trim();
-                                                return (
-                                                    <div key={i} className="text-center my-8 py-3 border-y border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 rounded-lg">
-                                                        <h4 className="text-xl font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-[0.2em]">
-                                                            {headerText}
-                                                        </h4>
-                                                    </div>
-                                                );
-                                            }
-
-                                            // 2. Highlight Task Names (Simple bolding)
-                                            let parts = line.split(/(\*\*.*?\*\*)/g);
-                                            let renderedLine = parts.map((part, index) => {
-                                                if (part.startsWith('**') && part.endsWith('**')) {
-                                                    return <strong key={index} className="text-slate-900 dark:text-white font-bold">{part.slice(2, -2)}</strong>;
-                                                }
-                                                return part;
-                                            });
-
-                                            // 3. Highlight [OVERDUE] tag in Red
-                                            return (
-                                                <div key={i} className="mb-2">
-                                                    {renderedLine.map((p, j) => {
-                                                        if (typeof p === 'string' && p.includes('[OVERDUE]')) {
-                                                            const subParts = p.split(/(\[OVERDUE\])/g);
-                                                            return subParts.map((sp, k) =>
-                                                                sp === '[OVERDUE]' ?
-                                                                    <span key={k} className="text-red-500 font-bold bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded-md border border-red-200 dark:border-red-800 ml-1 text-sm animate-pulse">OVERDUE</span> :
-                                                                    sp
-                                                            );
-                                                        }
-                                                        return p;
-                                                    })}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                            <button
-                                onClick={() => setIsSummaryModalOpen(false)}
-                                className="px-6 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-medium"
-                            >
-                                Close
-                            </button>
-                        </div>
+                        <h3 className="text-xl font-bold dark:text-white">Executive AI Summary</h3>
                     </div>
+                    <button onClick={() => setIsSummaryModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                        <XCircle size={24} />
+                    </button>
                 </div>
-            )}
+
+                <div className="flex-1 overflow-y-auto p-8">
+                    {summaryLoading ? (
+                        <div className="space-y-4 animate-pulse">
+                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-3/4"></div>
+                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full"></div>
+                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-5/6"></div>
+                            <div className="pt-8 h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
+                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full"></div>
+                        </div>
+                    ) : (
+                        <div className="prose dark:prose-invert max-w-none">
+                            <div className="whitespace-pre-wrap text-slate-700 dark:text-slate-300 leading-relaxed font-sans text-lg">
+                                {summary.split('\n').map((line, i) => {
+                                    const trimmedLine = line.trim();
+
+                                    // 1. Detect Standard Headers (### HEADER ###)
+                                    if (trimmedLine.startsWith('###') && trimmedLine.endsWith('###')) {
+                                        const headerText = trimmedLine.replace(/###/g, '').trim();
+                                        return (
+                                            <div key={i} className="text-center my-8 py-3 border-y border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 rounded-lg">
+                                                <h4 className="text-xl font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-[0.2em]">
+                                                    {headerText}
+                                                </h4>
+                                            </div>
+                                        );
+                                    }
+
+                                    // 2. Highlight Task Names (Simple bolding)
+                                    let parts = line.split(/(\*\*.*?\*\*)/g);
+                                    let renderedLine = parts.map((part, index) => {
+                                        if (part.startsWith('**') && part.endsWith('**')) {
+                                            return <strong key={index} className="text-slate-900 dark:text-white font-bold">{part.slice(2, -2)}</strong>;
+                                        }
+                                        return part;
+                                    });
+
+                                    // 3. Highlight [OVERDUE] tag in Red
+                                    return (
+                                        <div key={i} className="mb-2">
+                                            {renderedLine.map((p, j) => {
+                                                if (typeof p === 'string' && p.includes('[OVERDUE]')) {
+                                                    const subParts = p.split(/(\[OVERDUE\])/g);
+                                                    return subParts.map((sp, k) =>
+                                                        sp === '[OVERDUE]' ?
+                                                            <span key={k} className="text-red-500 font-bold bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded-md border border-red-200 dark:border-red-800 ml-1 text-sm animate-pulse">OVERDUE</span> :
+                                                            sp
+                                                    );
+                                                }
+                                                return p;
+                                            })}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                    <button
+                        onClick={() => setIsSummaryModalOpen(false)}
+                        className="px-6 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-medium"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    )
+}
 
         </Layout >
     );

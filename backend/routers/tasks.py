@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Header
 from sqlalchemy.orm import Session
 from database import get_db
-import models
+import tenant_models as models
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import date
@@ -14,7 +14,7 @@ router = APIRouter()
 
 # --- Schemas ---
 class TaskCreate(BaseModel):
-    task_number: str
+    task_number: Optional[str] = None
     description: Optional[str] = None
     assigned_agency: Optional[str] = None
     priority: Optional[str] = None
@@ -25,6 +25,9 @@ class TaskCreate(BaseModel):
     deadline_due_in: Optional[str] = None
     time_given: Optional[str] = None
     is_pinned: Optional[bool] = False
+    scheduled_date: Optional[date] = None
+    attachment_data: Optional[str] = None
+    data: Optional[dict] = None # Dynamic Fields
 
 class TaskUpdate(BaseModel):
     task_number: Optional[str] = None
@@ -37,11 +40,32 @@ class TaskUpdate(BaseModel):
     time_given: Optional[str] = None
     deadline_date: Optional[date] = None
     is_pinned: Optional[bool] = None
+    scheduled_date: Optional[date] = None
+    priority: Optional[str] = None
+    data: Optional[dict] = None # Dynamic Fields
+
+class TaskBulkUpdateItem(BaseModel):
+    id: int
+    task_number: Optional[str] = None
+    description: Optional[str] = None
+    assigned_agency: Optional[str] = None
+    priority: Optional[str] = None
+    allocated_date: Optional[date] = None
+    deadline_date: Optional[date] = None
+    status: Optional[str] = None
+    remarks: Optional[str] = None
+    deadline_due_in: Optional[str] = None
+    time_given: Optional[str] = None
+    is_pinned: Optional[bool] = None
+    scheduled_date: Optional[date] = None
+    scheduled_time: Optional[str] = None
+    completion_date: Optional[str] = None
+    data: Optional[dict] = None # Dynamic Fields
 
 # --- Routes ---
 
 @router.post("/sync")
-def trigger_sync(db: Session = Depends(get_db)):
+def trigger_sync(tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     print("--- SYNC ENDPOINT HIT ---")
     try:
         # result = ingester.sync_data(db) # Deprecated
@@ -60,6 +84,7 @@ def get_tasks(
     status: Optional[str] = None,
     search: Optional[str] = None,
     sort_by: Optional[str] = "deadline_date",
+    tenant_id: str = Header(None, alias="X-Tenant-ID"),
     db: Session = Depends(get_db)
 ):
     query = db.query(models.Task)
@@ -87,27 +112,42 @@ def get_tasks(
     return query.all()
 
 @router.get("/stats")
-def get_stats(db: Session = Depends(get_db)):
+def get_stats(tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     total = db.query(models.Task).count()
     completed = db.query(models.Task).filter(models.Task.status == "Completed").count()
     overdue = db.query(models.Task).filter(models.Task.status == "Overdue").count()
     pending = total - completed
     
-    # Agency Breakdown
-    from sqlalchemy import func
-    agency_stats = db.query(models.Task.assigned_agency, func.count(models.Task.id))\
-        .group_by(models.Task.assigned_agency).all()
+    # Agency Breakdown with Details
+    from sqlalchemy import func, case
+    
+    agency_stats = db.query(
+        models.Task.assigned_agency,
+        func.count(models.Task.id).label("total"),
+        func.sum(case((models.Task.status == "Pending", 1), else_=0)).label("pending"),
+        func.sum(case((models.Task.status == "Completed", 1), else_=0)).label("completed"),
+        func.sum(case((models.Task.status == "Overdue", 1), else_=0)).label("overdue")
+    ).group_by(models.Task.assigned_agency).all()
         
     return {
         "total": total,
         "completed": completed,
         "overdue": overdue,
         "pending": pending,
-        "by_agency": [{"name": a, "count": c} for a, c in agency_stats if a]
+        "by_agency": [{"name": a, "count": t} for a, t, p, c, o in agency_stats if a],
+        "by_agency_detailed": [
+            {
+                "name": a or "Unassigned",
+                "total": t,
+                "pending": p or 0,
+                "completed": c or 0,
+                "overdue": o or 0
+            } for a, t, p, c, o in agency_stats if a or (a is None and t > 0)
+        ]
     }
 
 @router.post("/")
-def create_task(task: TaskCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def create_task(task: TaskCreate, background_tasks: BackgroundTasks, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     db_task = models.Task(**task.dict(), source="Manual")
     try:
         db.add(db_task)
@@ -123,7 +163,7 @@ def create_task(task: TaskCreate, background_tasks: BackgroundTasks, db: Session
         raise HTTPException(status_code=400, detail=f"Error creating task: {str(e)}")
 
 @router.put("/{task_id}")
-def update_task(task_id: int, update: TaskUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def update_task(task_id: int, update: TaskUpdate, background_tasks: BackgroundTasks, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     task = db.query(models.Task).filter(models.Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Not Found")
@@ -156,7 +196,7 @@ def update_task(task_id: int, update: TaskUpdate, background_tasks: BackgroundTa
     return task
 
 @router.delete("/{task_id}")
-def delete_task(task_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def delete_task(task_id: int, background_tasks: BackgroundTasks, tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     task = db.query(models.Task).filter(models.Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Not Found")
@@ -172,7 +212,7 @@ def delete_task(task_id: int, background_tasks: BackgroundTasks, db: Session = D
     
     return {"message": "Task Deleted"}
 @router.get("/executive-summary")
-def get_executive_summary(db: Session = Depends(get_db)):
+def get_executive_summary(tenant_id: str = Header(None, alias="X-Tenant-ID"), db: Session = Depends(get_db)):
     """
     Uses Gemini to generate a pointwise summary of all active (Pending/Overdue) tasks.
     Focuses on highlights and intervention needs.
