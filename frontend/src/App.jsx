@@ -20,7 +20,7 @@ const ProtectedRoute = ({ children }) => {
   }
   // SaaS Guard: Ensure tenant is selected
   const tenantId = localStorage.getItem('tenant_id');
-  if (!tenantId && !window.location.pathname.includes('/register') && user.role !== 'admin') {
+  if (!tenantId && !window.location.pathname.includes('/register') && user.role !== 'superadmin') {
     return <Navigate to="/login" replace />;
   }
   return children;

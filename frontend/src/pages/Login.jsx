@@ -44,8 +44,8 @@ const Login = ({ onLogin }) => {
             // Check Organizations
             const orgs = data.user.organizations || [];
 
-            // Allow admin to bypass org check
-            if (data.user.role === 'admin') {
+            // Allow superadmin to bypass org check
+            if (data.user.role === 'superadmin') {
                 onLogin(data.user);
                 navigate('/admin/users');
                 return;
