@@ -3,15 +3,46 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from database import main_engine, get_main_db
+from main_models import Base, GlobalUser
 from routers import tasks, auth, saas, employees, billing
+from passlib.context import CryptContext
+from sqlalchemy.orm import Session
 import os
 from dotenv import load_dotenv
 
 # Load environment variables (once)
 load_dotenv()
 
-# Note: Main DB tables are initialized in routers/saas.py or via a dedicated script
-# Tenant DB tables are initialized dynamically in get_db()
+# Ensure all main DB tables exist
+Base.metadata.create_all(bind=main_engine)
+
+def ensure_superadmin():
+    """Create superadmin account on startup if it doesn't exist."""
+    pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
+    email = os.getenv("ADMIN_EMAIL", "admin@example.com")
+    username = os.getenv("ADMIN_USERNAME", "superadmin")
+    password = os.getenv("ADMIN_PASSWORD", "admin123")
+
+    db: Session = next(get_main_db())
+    try:
+        existing = db.query(GlobalUser).filter(GlobalUser.username == username).first()
+        if not existing:
+            user = GlobalUser(
+                username=username,
+                email=email,
+                hashed_password=pwd_context.hash(password),
+                role="superadmin",
+                is_active=True
+            )
+            db.add(user)
+            db.commit()
+            print(f"✅ Superadmin created: {username} / {password}")
+        else:
+            print(f"✅ Superadmin already exists: {username}")
+    finally:
+        db.close()
+
+ensure_superadmin()
 
 app = FastAPI(title="Task Dashboard API")
 
