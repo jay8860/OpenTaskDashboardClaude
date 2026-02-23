@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import MultiSelect from '../components/MultiSelect';
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
 
 const Dashboard = () => {
     const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')) || { role: 'viewer' });
@@ -119,10 +121,7 @@ const Dashboard = () => {
         }
     };
 
-    import jsPDF from 'jspdf';
-    import 'jspdf-autotable';
-
-    // ... inside component ...
+    // jsPDF imported at top of file
 
     const handleExportExcel = () => {
         const dataToExport = tasks.map(t => ({

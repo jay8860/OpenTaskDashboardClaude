@@ -1,5 +1,5 @@
 # Stage 1: Build React Frontend
-FROM node:18-alpine AS frontend_build
+FROM node:20-alpine AS frontend_build
 WORKDIR /app/frontend
 
 # Copy package.json and install dependencies
