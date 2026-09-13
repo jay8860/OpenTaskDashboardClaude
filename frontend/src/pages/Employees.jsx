@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
 import { api } from '../services/api';
-import { Plus, Search, Edit2, Trash2, Phone, User as UserIcon, ArrowUpDown, RefreshCw } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, Phone, User as UserIcon, ArrowUpDown } from 'lucide-react';
 import AddEmployeeModal from '../components/AddEmployeeModal';
 
 const Employees = () => {
@@ -14,11 +14,10 @@ const Employees = () => {
 
     const [employees, setEmployees] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [syncing, setSyncing] = useState(false);
     const [search, setSearch] = useState('');
 
     // Sort State (Default: Display Name Asc)
-    const [sortConfig, setSortConfig] = useState({ key: 'display_name', direction: 'ascending' });
+    const [sortConfig, setSortConfig] = useState({ key: 'display_username', direction: 'ascending' });
 
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -70,19 +69,6 @@ const Employees = () => {
         setIsModalOpen(true);
     };
 
-    const handleSync = async () => {
-        if (!confirm("Sync Google Sheet & Form Dropdowns with Production Data (79 Officers)?")) return;
-        setSyncing(true);
-        try {
-            await api.syncDropdowns();
-            alert("Sync Completed Successfully!");
-        } catch (e) {
-            alert("Sync Failed: " + (e.response?.data?.detail || e.message));
-        } finally {
-            setSyncing(false);
-        }
-    };
-
     const handleSort = (key) => {
         let direction = 'ascending';
         if (sortConfig.key === key && sortConfig.direction === 'ascending') {
@@ -94,7 +80,7 @@ const Employees = () => {
     // Filter & Sort
     const filteredEmployees = employees.filter(e =>
         e.name.toLowerCase().includes(search.toLowerCase()) ||
-        e.display_name.toLowerCase().includes(search.toLowerCase())
+        e.display_username.toLowerCase().includes(search.toLowerCase())
     );
 
     const sortedEmployees = [...filteredEmployees].sort((a, b) => {
@@ -121,14 +107,6 @@ const Employees = () => {
 
                 {isAdmin && (
                     <div className="flex gap-3">
-                        <button
-                            onClick={handleSync}
-                            disabled={syncing}
-                            className={`flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-500/30 ${syncing ? 'opacity-75 cursor-not-allowed' : ''}`}
-                        >
-                            <RefreshCw size={18} className={syncing ? "animate-spin" : ""} />
-                            {syncing ? "Syncing..." : "Sync Dropdowns"}
-                        </button>
                         <button
                             onClick={openAdd}
                             className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-500/30"
@@ -174,11 +152,11 @@ const Employees = () => {
 
                                 <th
                                     className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider cursor-pointer hover:text-indigo-600 transition-colors group"
-                                    onClick={() => handleSort('display_name')}
+                                    onClick={() => handleSort('display_username')}
                                 >
                                     <div className="flex items-center gap-1">
                                         Display Username
-                                        <ArrowUpDown size={14} className={`text-slate-400 group-hover:text-indigo-500 ${sortConfig.key === 'display_name' ? 'text-indigo-600' : ''}`} />
+                                        <ArrowUpDown size={14} className={`text-slate-400 group-hover:text-indigo-500 ${sortConfig.key === 'display_username' ? 'text-indigo-600' : ''}`} />
                                     </div>
                                 </th>
 
@@ -204,17 +182,17 @@ const Employees = () => {
                                             {emp.name}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
-                                            {emp.mobile ? (
+                                            {emp.mobile_number ? (
                                                 <div className="flex items-center gap-2">
                                                     <Phone size={14} className="text-slate-400" />
-                                                    {emp.mobile}
+                                                    {emp.mobile_number}
                                                 </div>
                                             ) : '-'}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
                                             <div className="flex items-center gap-2 px-2 py-1 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 rounded-lg w-fit">
                                                 <UserIcon size={14} />
-                                                {emp.display_name}
+                                                {emp.display_username}
                                             </div>
                                         </td>
                                         {isAdmin && (

@@ -5,8 +5,8 @@ import { api } from '../services/api';
 const AddEmployeeModal = ({ isOpen, onClose, onAdd, initialData = null, isEdit = false }) => {
     const [formData, setFormData] = useState({
         name: '',
-        mobile: '',
-        display_name: ''
+        mobile_number: '',
+        display_username: ''
     });
     const [loading, setLoading] = useState(false);
 
@@ -14,11 +14,11 @@ const AddEmployeeModal = ({ isOpen, onClose, onAdd, initialData = null, isEdit =
         if (initialData) {
             setFormData({
                 name: initialData.name || '',
-                mobile: initialData.mobile || '',
-                display_name: initialData.display_name || ''
+                mobile_number: initialData.mobile_number || '',
+                display_username: initialData.display_username || ''
             });
         } else {
-            setFormData({ name: '', mobile: '', display_name: '' });
+            setFormData({ name: '', mobile_number: '', display_username: '' });
         }
     }, [initialData, isOpen]);
 
@@ -28,7 +28,7 @@ const AddEmployeeModal = ({ isOpen, onClose, onAdd, initialData = null, isEdit =
         try {
             await onAdd(formData);
             onClose();
-            setFormData({ name: '', mobile: '', display_name: '' }); // Reset
+            setFormData({ name: '', mobile_number: '', display_username: '' }); // Reset
         } catch (error) {
             console.error("Error saving employee:", error);
             alert("Error saving employee: " + (error.response?.data?.detail || error.message));
@@ -68,12 +68,13 @@ const AddEmployeeModal = ({ isOpen, onClose, onAdd, initialData = null, isEdit =
 
                     <div>
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                            Mobile (Optional)
+                            Mobile Number <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
-                            value={formData.mobile}
-                            onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                            required
+                            value={formData.mobile_number}
+                            onChange={(e) => setFormData({ ...formData, mobile_number: e.target.value })}
                             className="w-full px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 hover:border-indigo-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all dark:text-white"
                             placeholder="Mobile Number"
                         />
@@ -81,14 +82,14 @@ const AddEmployeeModal = ({ isOpen, onClose, onAdd, initialData = null, isEdit =
 
                     <div>
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                            Display Name (Username) <span className="text-red-500">*</span>
+                            Display Username <span className="text-red-500">*</span>
                         </label>
                         <p className="text-xs text-slate-500 mb-2">This is used for the "Assigned To" matching.</p>
                         <input
                             type="text"
                             required
-                            value={formData.display_name}
-                            onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
+                            value={formData.display_username}
+                            onChange={(e) => setFormData({ ...formData, display_username: e.target.value })}
                             className="w-full px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 hover:border-indigo-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all dark:text-white"
                             placeholder="e.g. Aditya DMF"
                         />
