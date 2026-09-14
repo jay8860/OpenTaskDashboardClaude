@@ -1,10 +1,14 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from database import main_engine, get_main_db
+from fastapi.responses import FileResponse, JSONResponse
+from database import main_engine, get_main_db, DATA_DIR
 from main_models import Base, GlobalUser
-from routers import tasks, auth, saas, employees, billing
+from routers import (
+    tasks, auth, saas, employees, billing,
+    departments, reviews, todos, analytics, audit, integrations, telegram,
+)
+from tenant_auth import resolve_current_user, AVAILABLE_MODULES
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 import os
@@ -21,12 +25,19 @@ def ensure_superadmin():
     pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
     email = os.getenv("ADMIN_EMAIL", "admin@example.com")
     username = os.getenv("ADMIN_USERNAME", "superadmin")
-    password = os.getenv("ADMIN_PASSWORD", "admin123")
+    password = os.getenv("ADMIN_PASSWORD")
 
     db: Session = next(get_main_db())
     try:
         existing = db.query(GlobalUser).filter(GlobalUser.username == username).first()
         if not existing:
+            if not password:
+                print(
+                    "⚠️  ADMIN_PASSWORD env var is not set. Falling back to 'admin123' for local "
+                    "development only. Set ADMIN_USERNAME/ADMIN_PASSWORD/SECRET_KEY in your "
+                    "environment (e.g. Railway Variables) before deploying to production."
+                )
+                password = "admin123"
             user = GlobalUser(
                 username=username,
                 email=email,
@@ -36,7 +47,7 @@ def ensure_superadmin():
             )
             db.add(user)
             db.commit()
-            print(f"✅ Superadmin created: {username} / {password}")
+            print(f"✅ Superadmin created: {username}")
         else:
             print(f"✅ Superadmin already exists: {username}")
     finally:
@@ -54,11 +65,123 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Paths that never require a bearer token / org membership.
+PUBLIC_API_PATHS = {
+    "/api/auth/login",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+    "/api/saas/register",
+}
+# Path prefixes resolved without requiring an X-Tenant-ID header (platform-
+# level or self-info endpoints). Everything else under /api/ needs both a
+# valid bearer token AND a tenant the caller is a member of.
+NO_TENANT_REQUIRED_PREFIXES = (
+    "/api/saas/admin",
+    "/api/auth/me",
+    "/api/auth/debug",
+    "/api/billing/webhook",
+)
+# Telegram calls this with its own per-org secret in the path, not a bearer
+# token — see routers/telegram.py.
+UNAUTHENTICATED_PREFIXES = ("/api/telegram/webhook/",)
+
+MODULE_BY_PREFIX = {
+    "/api/tasks": "tasks",
+    "/api/employees": "employees",
+    "/api/departments": "departments",
+    "/api/reviews": "reviews",
+    "/api/todos": "todos",
+    "/api/analytics": "analytics",
+}
+
+ADMIN_ONLY_PREFIXES = ("/api/audit", "/api/saas/organization")
+
+
+def _module_for_path(path: str):
+    for prefix, module_key in MODULE_BY_PREFIX.items():
+        if path == prefix or path.startswith(f"{prefix}/"):
+            return module_key
+    return None
+
+
+def _cors_aware_json_error(request: Request, status_code: int, detail: str) -> JSONResponse:
+    """A JSONResponse returned directly from this middleware (short-circuiting
+    call_next) does not pass back through CORSMiddleware's response wrapper
+    in this Starlette version — verified empirically: a call_next response
+    gets Access-Control-Allow-Origin, an early-returned one from inside a
+    @app.middleware("http") function does not. So set it by hand here,
+    mirroring what CORSMiddleware would have done for this Origin, or every
+    401/403 from this middleware (i.e. every login/tenant-membership check)
+    would look like a network failure in the browser instead of a clean
+    error the frontend can show."""
+    response = JSONResponse(status_code=status_code, content={"detail": detail})
+    origin = request.headers.get("origin")
+    if origin:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+    return response
+
+
+@app.middleware("http")
+async def enforce_api_auth(request: Request, call_next):
+    path = request.url.path
+
+    if request.method == "OPTIONS" or not path.startswith("/api/"):
+        return await call_next(request)
+
+    if path in PUBLIC_API_PATHS or any(path.startswith(p) for p in UNAUTHENTICATED_PREFIXES):
+        return await call_next(request)
+
+    require_tenant = not any(path.startswith(p) for p in NO_TENANT_REQUIRED_PREFIXES)
+
+    main_db = next(get_main_db())
+    try:
+        try:
+            current_user = resolve_current_user(
+                authorization=request.headers.get("authorization"),
+                tenant_id=request.headers.get("x-tenant-id"),
+                main_db=main_db,
+                require_tenant=require_tenant,
+            )
+        except Exception as exc:
+            detail = getattr(exc, "detail", "Unauthorized")
+            status_code = getattr(exc, "status_code", 401)
+            return _cors_aware_json_error(request, status_code, detail)
+
+        if any(path.startswith(p) for p in ADMIN_ONLY_PREFIXES) and current_user.role != "admin":
+            return _cors_aware_json_error(request, 403, "Admin access required")
+
+        required_module = _module_for_path(path)
+        if required_module and current_user.role != "admin" and required_module not in current_user.module_access:
+            return _cors_aware_json_error(request, 403, "Module access denied")
+
+        request.state.current_user = current_user
+        return await call_next(request)
+    finally:
+        main_db.close()
+
+
 app.include_router(saas.router, prefix="/api/saas", tags=["saas"])
+app.include_router(integrations.router, prefix="/api/saas", tags=["integrations"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(auth.router, prefix="/api")
 app.include_router(employees.router, prefix="/api/employees", tags=["employees"])
+app.include_router(departments.router, prefix="/api/departments", tags=["departments"])
+app.include_router(reviews.router, prefix="/api/reviews", tags=["reviews"])
+app.include_router(todos.router, prefix="/api/todos", tags=["todos"])
+app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
+app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
 app.include_router(billing.router, prefix="/api", tags=["billing"])
+app.include_router(telegram.router, prefix="/api/telegram", tags=["telegram"])
+
+# Per-tenant uploaded files (task images/attachments, department documents).
+# Namespaced by tenant_id so one org's uploads never collide with another's;
+# filenames within a tenant folder are random UUIDs, so this directory is not
+# meant to be publicly enumerable, only individually link-shareable.
+UPLOADS_ROOT = os.path.join(DATA_DIR, "tenant_uploads")
+os.makedirs(UPLOADS_ROOT, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_ROOT), name="tenant_uploads")
 
 # Health check — must be defined BEFORE the catch-all SPA route
 @app.get("/health")

@@ -9,6 +9,9 @@ import Register from './pages/Register';
 import Billing from './pages/Billing';
 import UserManagement from './pages/UserManagement';
 import FormBuilder from './pages/FormBuilder';
+import Integrations from './pages/Integrations';
+import Departments from './pages/Departments';
+import Todos from './pages/Todos';
 
 
 
@@ -78,6 +81,30 @@ const App = () => {
           element={
             <ProtectedRoute>
               <FormBuilder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/integrations"
+          element={
+            <ProtectedRoute>
+              <Integrations />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/departments"
+          element={
+            <ProtectedRoute>
+              <Departments />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/todos"
+          element={
+            <ProtectedRoute>
+              <Todos />
             </ProtectedRoute>
           }
         />

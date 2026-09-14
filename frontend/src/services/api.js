@@ -7,6 +7,10 @@ const EMP_URL = `${BASE_URL}/api/employees`;
 const AUTH_URL = `${BASE_URL}/api/auth`;
 const SAAS_URL = `${BASE_URL}/api/saas`;
 const BILLING_URL = `${BASE_URL}/api/billing`;
+const DEPT_URL = `${BASE_URL}/api/departments`;
+const REVIEWS_URL = `${BASE_URL}/api/reviews`;
+const TODOS_URL = `${BASE_URL}/api/todos`;
+const ANALYTICS_URL = `${BASE_URL}/api/analytics`;
 
 // Axios Instance with Interceptors
 const instance = axios.create({
@@ -99,11 +103,6 @@ export const api = {
         return response.data;
     },
 
-    syncSheet: async () => {
-        const response = await instance.post(`${API_URL}/sync`, null, { timeout: 20000 });
-        return response.data;
-    },
-
     getExecutiveSummary: async () => {
         const response = await instance.get(`${API_URL}/executive-summary`);
         return response.data;
@@ -127,11 +126,6 @@ export const api = {
 
     deleteEmployee: async (id) => {
         const response = await instance.delete(`${EMP_URL}/${id}`);
-        return response.data;
-    },
-
-    syncDropdowns: async () => {
-        const response = await instance.post(`${EMP_URL}/sync-dropdowns`, null, { timeout: 30000 });
         return response.data;
     },
 
@@ -170,5 +164,47 @@ export const api = {
     getBillingStatus: async (tenantId) => {
         const response = await instance.get(`${BILLING_URL}/status/${tenantId}`);
         return response.data;
-    }
+    },
+
+    // --- Me / module access ---
+    getMe: async () => {
+        const response = await instance.get(`${AUTH_URL}/me`);
+        return response.data;
+    },
+
+    // --- Departments ---
+    getDepartments: async () => (await instance.get(`${DEPT_URL}/`)).data,
+    createDepartment: async (data) => (await instance.post(`${DEPT_URL}/`, data)).data,
+    getDepartment: async (id) => (await instance.get(`${DEPT_URL}/${id}`)).data,
+    updateDepartment: async (id, data) => (await instance.put(`${DEPT_URL}/${id}`, data)).data,
+    deleteDepartment: async (id) => (await instance.delete(`${DEPT_URL}/${id}`)).data,
+    getAgenda: async (deptId) => (await instance.get(`${DEPT_URL}/${deptId}/agenda`)).data,
+    createAgendaPoint: async (deptId, data) => (await instance.post(`${DEPT_URL}/${deptId}/agenda`, data)).data,
+
+    // --- Reviews (programs / sessions / action points) ---
+    getReviewPrograms: async (departmentId) => (await instance.get(`${REVIEWS_URL}/programs`, { params: departmentId ? { department_id: departmentId } : {} })).data,
+    createReviewProgram: async (data) => (await instance.post(`${REVIEWS_URL}/programs`, data)).data,
+    getReviewSessions: async (programId) => (await instance.get(`${REVIEWS_URL}/sessions`, { params: programId ? { program_id: programId } : {} })).data,
+    createReviewSession: async (data) => (await instance.post(`${REVIEWS_URL}/sessions`, data)).data,
+    getReviewSession: async (id) => (await instance.get(`${REVIEWS_URL}/sessions/${id}`)).data,
+    updateReviewSession: async (id, data) => (await instance.put(`${REVIEWS_URL}/sessions/${id}`, data)).data,
+    createActionPoint: async (data) => (await instance.post(`${REVIEWS_URL}/action-points`, data)).data,
+    updateActionPoint: async (id, data) => (await instance.put(`${REVIEWS_URL}/action-points/${id}`, data)).data,
+    createTaskFromActionPoint: async (id) => (await instance.post(`${REVIEWS_URL}/action-points/${id}/create-task`)).data,
+
+    // --- Todos ---
+    getTodos: async (status) => (await instance.get(`${TODOS_URL}/`, { params: status ? { status } : {} })).data,
+    createTodo: async (data) => (await instance.post(`${TODOS_URL}/`, data)).data,
+    updateTodo: async (id, data) => (await instance.put(`${TODOS_URL}/${id}`, data)).data,
+    deleteTodo: async (id) => (await instance.delete(`${TODOS_URL}/${id}`)).data,
+    convertTodoToTask: async (id, data) => (await instance.post(`${TODOS_URL}/${id}/convert-to-task`, data || {})).data,
+
+    // --- Analytics ---
+    getTaskAnalytics: async () => (await instance.get(`${ANALYTICS_URL}/tasks`)).data,
+    getDashboardOverview: async () => (await instance.get(`${ANALYTICS_URL}/dashboard`)).data,
+
+    // --- Integrations (Telegram / Gemini, per-org) ---
+    getIntegrations: async () => (await instance.get(`${SAAS_URL}/organization/integrations`)).data,
+    updateIntegrations: async (data) => (await instance.put(`${SAAS_URL}/organization/integrations`, data)).data,
+    verifyGemini: async () => (await instance.post(`${SAAS_URL}/organization/integrations/verify-gemini`)).data,
 };

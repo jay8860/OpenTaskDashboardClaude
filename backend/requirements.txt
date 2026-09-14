@@ -19,3 +19,9 @@ google-auth-oauthlib
 google-generativeai
 python-dotenv
 razorpay
+cryptography
+python-docx
+pypdf
+pdfplumber
+python-pptx
+pillow

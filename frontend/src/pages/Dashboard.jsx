@@ -71,7 +71,7 @@ const Dashboard = () => {
 
             setTasks(tasksData);
             setStats(statsData);
-            setAllEmployees(employeesData.map(e => e.display_name).sort());
+            setAllEmployees(employeesData.map(e => e.display_username).sort());
             setSchema(schemaData.schema || []);
         } catch (error) {
             console.error("Failed to fetch data:", error);
@@ -93,19 +93,6 @@ const Dashboard = () => {
     const handleLogout = () => {
         localStorage.removeItem('user');
         window.location.href = '/login';
-    };
-
-    const handleSync = async () => {
-        setLoading(true);
-        try {
-            await api.syncSheet();
-            await fetchData();
-            alert("Sync Complete!");
-        } catch (e) {
-            alert("Sync Failed");
-        } finally {
-            setLoading(false);
-        }
     };
 
     const handleAddTask = async (newTask) => {
@@ -240,14 +227,6 @@ const Dashboard = () => {
                         AI Summary
                     </button>
 
-                    <button
-                        onClick={handleSync}
-                        disabled={loading}
-                        className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-dark-card border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
-                    >
-                        <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-                        Sync
-                    </button>
 
                     <div className="flex gap-2">
                         <button

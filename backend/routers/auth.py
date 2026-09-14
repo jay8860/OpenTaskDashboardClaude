@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 import secrets
 import os
 
+from tenant_auth import get_current_user as _get_current_tenant_user
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # --- Security Config ---
@@ -101,6 +103,20 @@ def debug_users(db: Session = Depends(get_db)):
     return [{"username": u.username, "email": u.email} for u in users]
 
 # Hint system removed for global SaaS as it's less secure.
+
+
+@router.get("/me")
+def get_me(current_user=Depends(_get_current_tenant_user)):
+    """Returns the caller's role and module_access within the org named by
+    X-Tenant-ID. Kept separate from /login (which returns every org the user
+    belongs to but not per-org module_access) so the frontend can re-check
+    this whenever the active org changes without a fresh login."""
+    return {
+        "username": current_user.username,
+        "role": current_user.role,
+        "is_superuser": current_user.is_superuser,
+        "module_access": current_user.module_access,
+    }
 
 @router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db)):
