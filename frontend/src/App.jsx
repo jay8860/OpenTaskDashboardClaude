@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { canAccessModule, getDefaultPathForUser } from './utils/access';
 
@@ -54,12 +54,29 @@ const ModuleRoute = ({ children, user, moduleKey }) => {
 };
 
 const App = () => {
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    // Must be React state, not a plain `const` read from localStorage: every
+    // route guard below (ModuleRoute/AdminRoute/ProtectedRoute) is handed
+    // `user` as a prop, and React only recomputes a component's own function
+    // body when IT re-renders. Login.jsx writes to localStorage and then
+    // calls navigate('/') — that changes the Router's internal location and
+    // re-renders the matched <Route>'s children, but does NOT re-render this
+    // parent <App> component, so a plain `const user = JSON.parse(...)` here
+    // would stay frozen at whatever it was on App's last render (typically
+    // null, from before login). The route guard at "/" would then see that
+    // stale null and immediately bounce back to /login — which looks exactly
+    // like "the page flashes and I can't log in," because that's what it is.
+    const [user, setUser] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('user') || 'null');
+        } catch {
+            return null;
+        }
+    });
 
     return (
         <Router>
             <Routes>
-                <Route path="/login" element={<Login onLogin={(u) => console.log(u)} />} />
+                <Route path="/login" element={<Login onLogin={setUser} />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
 
