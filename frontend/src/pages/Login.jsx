@@ -55,7 +55,23 @@ const Login = ({ onLogin }) => {
                 // Auto-select first org for MVP
                 localStorage.setItem('tenant_id', orgs[0].tenant_id);
                 localStorage.setItem('org_name', orgs[0].name);
-                onLogin(data.user);
+
+                // /login returns the caller's GLOBAL role and no module_access
+                // at all — the role/module_access that actually matter (which
+                // nav items and pages this person can use) are per-org and
+                // only come back from /auth/me once X-Tenant-ID is set above.
+                // Without this, the sidebar and route guards had no way to
+                // tell a viewer from an admin within the selected org.
+                let mergedUser = data.user;
+                try {
+                    const me = await api.getMe();
+                    mergedUser = { ...data.user, role: me.role, module_access: me.module_access };
+                    localStorage.setItem('user', JSON.stringify(mergedUser));
+                } catch (meErr) {
+                    console.error('Failed to load organization role/access', meErr);
+                }
+
+                onLogin(mergedUser);
                 navigate('/');
             } else {
                 setError("No organizations found for this account. Please register an organization.");
