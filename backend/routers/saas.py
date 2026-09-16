@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
-from database import get_main_db, Base, main_engine
+from database import get_main_db
 import main_models
 from pydantic import BaseModel, EmailStr
 from typing import Optional
@@ -9,8 +9,11 @@ from routers.auth import get_password_hash
 
 router = APIRouter()
 
-# Ensure Main Tables exist
-main_models.Base.metadata.create_all(bind=main_engine)
+# Main tables are created once at startup in main.py (Base.metadata.create_all).
+# A second create_all() here raced with it under WAL mode/concurrent requests
+# ("table X already exists") once real concurrent traffic started hitting
+# both at once — checkfirst's reflect-then-create isn't atomic across two
+# separate call sites, so keep exactly one place that creates these tables.
 
 class OrgCreate(BaseModel):
     name: str

@@ -11,6 +11,10 @@ const DEPT_URL = `${BASE_URL}/api/departments`;
 const REVIEWS_URL = `${BASE_URL}/api/reviews`;
 const TODOS_URL = `${BASE_URL}/api/todos`;
 const ANALYTICS_URL = `${BASE_URL}/api/analytics`;
+const PLANNER_URL = `${BASE_URL}/api/planner`;
+const FIELD_VISITS_URL = `${BASE_URL}/api/field-visits`;
+const GENERAL_INFO_URL = `${BASE_URL}/api/general-info`;
+const BACKUP_URL = `${BASE_URL}/api/backup`;
 
 // Axios Instance with Interceptors
 const instance = axios.create({
@@ -207,4 +211,37 @@ export const api = {
     getIntegrations: async () => (await instance.get(`${SAAS_URL}/organization/integrations`)).data,
     updateIntegrations: async (data) => (await instance.put(`${SAAS_URL}/organization/integrations`, data)).data,
     verifyGemini: async () => (await instance.post(`${SAAS_URL}/organization/integrations/verify-gemini`)).data,
+
+    // --- Planner ---
+    getPlannerEvents: async (startDate, endDate) => (await instance.get(`${PLANNER_URL}/`, { params: { start_date: startDate, end_date: endDate } })).data,
+    createPlannerEvent: async (data) => (await instance.post(`${PLANNER_URL}/`, data)).data,
+    updatePlannerEvent: async (id, data) => (await instance.put(`${PLANNER_URL}/${id}`, data)).data,
+    deletePlannerEvent: async (id) => (await instance.delete(`${PLANNER_URL}/${id}`)).data,
+    getPlannerSettings: async () => (await instance.get(`${PLANNER_URL}/settings`)).data,
+    updatePlannerSettings: async (data) => (await instance.put(`${PLANNER_URL}/settings`, data)).data,
+    syncPlannerIcs: async (data) => (await instance.post(`${PLANNER_URL}/sync-ics`, data || {})).data,
+    getPlannerIcsUrl: (tenantId, token) => `${PLANNER_URL}/export.ics?tenant_id=${tenantId}&token=${token}`,
+
+    // --- Field Visits ---
+    getFieldVisitDrafts: async () => (await instance.get(`${FIELD_VISITS_URL}/drafts`)).data,
+    createFieldVisitDraft: async (data) => (await instance.post(`${FIELD_VISITS_URL}/drafts`, data)).data,
+    updateFieldVisitDraft: async (id, data) => (await instance.put(`${FIELD_VISITS_URL}/drafts/${id}`, data)).data,
+    deleteFieldVisitDraft: async (id) => (await instance.delete(`${FIELD_VISITS_URL}/drafts/${id}`)).data,
+    getFieldVisitPlanningNotes: async () => (await instance.get(`${FIELD_VISITS_URL}/planning-notes`)).data,
+    updateFieldVisitPlanningNotes: async (data) => (await instance.put(`${FIELD_VISITS_URL}/planning-notes`, data)).data,
+    getFieldVisitCoverage: async (district) => (await instance.get(`${FIELD_VISITS_URL}/coverage`, { params: district ? { district } : {} })).data,
+    markGPVisited: async (data) => (await instance.post(`${FIELD_VISITS_URL}/coverage/mark-visited`, data)).data,
+    getFieldVisitSuggestions: async (data) => (await instance.post(`${FIELD_VISITS_URL}/suggestions`, data || {})).data,
+
+    // --- General Info ---
+    getGeneralInfo: async () => (await instance.get(`${GENERAL_INFO_URL}/`)).data,
+    updateGeneralInfoProfile: async (data) => (await instance.put(`${GENERAL_INFO_URL}/profile`, data)).data,
+    createGeneralInfoLink: async (data) => (await instance.post(`${GENERAL_INFO_URL}/links`, data)).data,
+    uploadGeneralInfoDocument: async (formData) => (await instance.post(`${GENERAL_INFO_URL}/documents`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })).data,
+    analyzeGeneralInfoDocument: async (docId, data) => (await instance.post(`${GENERAL_INFO_URL}/documents/${docId}/analyze`, data || {})).data,
+    deleteGeneralInfoDocument: async (docId) => (await instance.delete(`${GENERAL_INFO_URL}/documents/${docId}`)).data,
+    generateGeneralInfoBrief: async (data) => (await instance.post(`${GENERAL_INFO_URL}/generate-brief`, data || {})).data,
+
+    // --- Backup ---
+    exportBackup: async () => (await instance.get(`${BACKUP_URL}/export`, { responseType: 'blob' })).data,
 };

@@ -7,6 +7,7 @@ from main_models import Base, GlobalUser
 from routers import (
     tasks, auth, saas, employees, billing,
     departments, reviews, todos, analytics, audit, integrations, telegram,
+    planner, field_visits, general_info, backup,
 )
 from tenant_auth import resolve_current_user, AVAILABLE_MODULES
 from passlib.context import CryptContext
@@ -65,6 +66,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_cors_safe(request: Request, exc: Exception):
+    """Any unhandled exception raised inside a route (not just this file's
+    own auth middleware) is caught by Starlette's ServerErrorMiddleware,
+    which sits OUTSIDE CORSMiddleware — so without this handler, a genuine
+    bug in any endpoint would reach the browser as an opaque "blocked by
+    CORS policy" failure instead of a visible 500, since the response never
+    passes back through CORSMiddleware's header injection. This registers
+    ahead of that default behavior and adds the header by hand instead."""
+    print(f"⚠️  Unhandled exception on {request.method} {request.url.path}: {exc}")
+    response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+    origin = request.headers.get("origin")
+    if origin:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+    return response
+
 # Paths that never require a bearer token / org membership.
 PUBLIC_API_PATHS = {
     "/api/auth/login",
@@ -92,9 +112,17 @@ MODULE_BY_PREFIX = {
     "/api/reviews": "reviews",
     "/api/todos": "todos",
     "/api/analytics": "analytics",
+    "/api/planner": "planner",
+    "/api/field-visits": "field_visits",
+    "/api/general-info": "general_info",
 }
+# planner.export.ics is a token-authenticated public calendar feed (the
+# token itself is the auth, like the Telegram webhook secret) — it can't
+# carry a bearer token or X-Tenant-ID header since calendar apps just fetch
+# a plain URL.
+UNAUTHENTICATED_PATH_SUFFIXES_ADDENDUM = ("/planner/export.ics",)
 
-ADMIN_ONLY_PREFIXES = ("/api/audit", "/api/saas/organization")
+ADMIN_ONLY_PREFIXES = ("/api/audit", "/api/saas/organization", "/api/backup")
 
 
 def _module_for_path(path: str):
@@ -133,9 +161,19 @@ async def enforce_api_auth(request: Request, call_next):
     if path in PUBLIC_API_PATHS or any(path.startswith(p) for p in UNAUTHENTICATED_PREFIXES):
         return await call_next(request)
 
+    if any(path.endswith(s) for s in UNAUTHENTICATED_PATH_SUFFIXES_ADDENDUM):
+        return await call_next(request)
+
     require_tenant = not any(path.startswith(p) for p in NO_TENANT_REQUIRED_PREFIXES)
 
-    main_db = next(get_main_db())
+    try:
+        main_db = next(get_main_db())
+    except Exception:
+        # A transient DB error here (e.g. SQLite briefly locked under
+        # concurrent requests) must still get CORS headers, or the browser
+        # reports it as an opaque CORS failure instead of a retriable error.
+        return _cors_aware_json_error(request, 503, "Temporarily unavailable, please retry")
+
     try:
         try:
             current_user = resolve_current_user(
@@ -174,6 +212,10 @@ app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"]
 app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
 app.include_router(billing.router, prefix="/api", tags=["billing"])
 app.include_router(telegram.router, prefix="/api/telegram", tags=["telegram"])
+app.include_router(planner.router, prefix="/api/planner", tags=["planner"])
+app.include_router(field_visits.router, prefix="/api/field-visits", tags=["field-visits"])
+app.include_router(general_info.router, prefix="/api/general-info", tags=["general-info"])
+app.include_router(backup.router, prefix="/api/backup", tags=["backup"])
 
 # Per-tenant uploaded files (task images/attachments, department documents).
 # Namespaced by tenant_id so one org's uploads never collide with another's;

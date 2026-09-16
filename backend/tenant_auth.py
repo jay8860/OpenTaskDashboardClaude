@@ -40,6 +40,9 @@ AVAILABLE_MODULES = [
     "departments",
     "reviews",
     "todos",
+    "planner",
+    "field_visits",
+    "general_info",
     "integrations",
 ]
 
