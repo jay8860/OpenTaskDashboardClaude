@@ -12,6 +12,9 @@ import FormBuilder from './pages/FormBuilder';
 import Integrations from './pages/Integrations';
 import Departments from './pages/Departments';
 import Todos from './pages/Todos';
+import Planner from './pages/Planner';
+import FieldVisits from './pages/FieldVisits';
+import GeneralInfo from './pages/GeneralInfo';
 
 
 
@@ -105,6 +108,30 @@ const App = () => {
           element={
             <ProtectedRoute>
               <Todos />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/planner"
+          element={
+            <ProtectedRoute>
+              <Planner />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/field-visits"
+          element={
+            <ProtectedRoute>
+              <FieldVisits />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/general-info"
+          element={
+            <ProtectedRoute>
+              <GeneralInfo />
             </ProtectedRoute>
           }
         />

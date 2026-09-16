@@ -26,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from database import Base
+from database import TenantBase as Base
 import datetime
 import re
 
@@ -60,6 +60,7 @@ class Department(Base):
     data_grid = relationship("DeptDataGrid", back_populates="department", uselist=False, cascade="all, delete-orphan")
     document_attachments = relationship("DocumentAttachment", back_populates="department", cascade="all, delete-orphan")
     todo_items = relationship("TodoItem", back_populates="department")
+    field_visit_drafts = relationship("FieldVisitDraft", back_populates="department")
 
 
 # ─── Employee ─────────────────────────────────────────────────────────────────
@@ -379,9 +380,7 @@ class FieldVisitDraft(Base):
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
-    # NOTE: no relationship back to Department yet (field-visits router isn't
-    # ported in this pass) — department_id above is a plain column so a
-    # future port only needs to add the relationship, not migrate data.
+    department = relationship("Department", back_populates="field_visit_drafts")
 
 
 class FieldVisitPlanningNote(Base):

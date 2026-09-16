@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Bot, Sparkles, CheckCircle2, ExternalLink, Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Bot, Sparkles, CheckCircle2, ExternalLink, Loader2, ShieldCheck, AlertTriangle, Download } from 'lucide-react';
 import { api } from '../services/api';
 import Layout from '../components/Layout';
 
@@ -27,10 +27,30 @@ const Integrations = () => {
     const [message, setMessage] = useState(null);
     const [geminiInput, setGeminiInput] = useState('');
     const [telegramInput, setTelegramInput] = useState('');
+    const [backingUp, setBackingUp] = useState(false);
 
     const handleLogout = () => {
         localStorage.removeItem('user');
         window.location.href = '/login';
+    };
+
+    const downloadBackup = async () => {
+        setBackingUp(true);
+        try {
+            const blob = await api.exportBackup();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            alert(err.response?.data?.detail || 'Backup export failed.');
+        } finally {
+            setBackingUp(false);
+        }
     };
 
     const load = async () => {
@@ -240,9 +260,21 @@ const Integrations = () => {
                 )}
 
                 <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-800 text-sm text-slate-500 dark:text-slate-400 space-y-1">
-                    <p><strong>What the bot understands right now:</strong> plain text or a photo to create a task (in English or Hindi), <code>check &lt;name&gt;</code> to list someone's pending tasks, <code>complete &lt;task number&gt;</code> to close one, and replying to one of its own confirmations to edit or delete that task.</p>
-                    <p>Not yet supported: voice messages and creating calendar events by chat — use the dashboard for those for now.</p>
+                    <p><strong>What the bot understands:</strong> text, a photo, or a voice note to create a task (English or Hindi); <code>check &lt;name&gt;</code> to list someone's pending tasks; <code>complete &lt;task number&gt;</code> to close one; replying to one of its own confirmations to edit or delete that task; <code>New event - ...</code> / <code>Delete event - ...</code> to manage Planner meetings; and PDF/Word/Excel files with a caption, which get attached to the task it creates.</p>
                 </div>
+            </motion.div>
+
+            <motion.div layout className="bg-white dark:bg-dark-card p-6 md:p-8 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm mt-8">
+                <div className="flex items-center gap-3 mb-2">
+                    <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl text-slate-600 dark:text-slate-300"><Download size={24} /></div>
+                    <div>
+                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Backup</h2>
+                        <p className="text-sm text-slate-500 dark:text-slate-400">Download a full JSON export of your organization's data.</p>
+                    </div>
+                </div>
+                <button onClick={downloadBackup} disabled={backingUp} className="mt-4 flex items-center gap-2 px-5 py-2.5 bg-slate-800 dark:bg-slate-700 text-white rounded-xl font-semibold hover:bg-slate-900 disabled:opacity-50">
+                    {backingUp ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Download Backup (.json)
+                </button>
             </motion.div>
         </div>
         </Layout>

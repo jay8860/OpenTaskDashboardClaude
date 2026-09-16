@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session, joinedload
 import tenant_models as models
 from database import get_db
 from routers.departments import get_departments, get_department_meetings_overview
+from routers.field_visits import get_field_visit_drafts
+from routers.planner import get_events
 from routers.reviews import get_sessions
 from routers.tasks import get_stats, get_tasks
-# NOTE: field_visits and planner routers aren't ported yet (see repo README),
-# so the /dashboard rollup below omits plannerRows/fieldVisitDraftRows for now.
 
 router = APIRouter()
 
@@ -257,7 +257,7 @@ def get_dashboard_overview(
         "taskStats": get_stats(db=db),
         "taskRows": get_tasks(status="Pending,In Progress,Overdue", db=db),
         "reviewRows": get_sessions(db=db),
+        "plannerRows": get_events(start_date=start_date, end_date=end_date, db=db),
+        "fieldVisitDraftRows": get_field_visit_drafts(db=db),
         "deptMeetings": get_department_meetings_overview(db=db),
-        # plannerRows / fieldVisitDraftRows omitted: planner and field-visits
-        # routers aren't ported yet (see repo README).
     }

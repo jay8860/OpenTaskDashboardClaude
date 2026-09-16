@@ -1,15 +1,19 @@
 """
 Core message-understanding helpers for the per-tenant Telegram bot
 (routers/telegram.py). Adapted from the standalone TaskAdderBot project:
-same employee-matching/topic-inference logic, but as pure functions over a
-tenant's own Employee/Task rows (direct DB access) instead of HTTP calls to
-a dashboard API — there's no self-HTTP hop anymore since the bot lives in
-the same process as the dashboard.
+same employee-matching/topic-inference/date-time-parsing logic, but as pure
+functions over a tenant's own Employee/Task/PlannerEvent rows (direct DB
+access) instead of HTTP calls to a dashboard API — there's no self-HTTP hop
+anymore since the bot lives in the same process as the dashboard.
 
 Deliberately NOT ported in this pass (see repo README for the follow-up
-list): voice message transcription, "new event"/"delete event" free-text
-planner commands, Google Drive upload for non-image attachments.
+list): Google Drive upload for non-image attachments — those are now stored
+as tenant-scoped TaskAttachment rows instead (see routers/telegram.py),
+which needs no external credentials and can't leak one org's files into
+another's Drive folder the way a single shared service account would.
 """
+import datetime
+import difflib
 import re
 from typing import Optional
 
@@ -229,3 +233,224 @@ def extract_task_identifiers_from_message(message_text: str):
             task_number = tn_match.group(1).strip()
     db_id = db_match.group(1).strip() if db_match else None
     return db_id, task_number
+
+
+# ─── "new event" / "delete event" free-text planner commands ────────────────
+
+def _parse_date_text_to_iso(value: str) -> Optional[str]:
+    text = normalize_text_spaces(value).rstrip(".,;:")
+    if not text:
+        return None
+    formats = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%d %b %Y", "%d %B %Y"]
+    for fmt in formats:
+        try:
+            return datetime.datetime.strptime(text, fmt).date().strftime("%Y-%m-%d")
+        except Exception:
+            pass
+    m = re.match(r"^(\d{1,2})[/-](\d{1,2})$", text)
+    if m:
+        day, month = int(m.group(1)), int(m.group(2))
+        try:
+            return datetime.date(datetime.date.today().year, month, day).strftime("%Y-%m-%d")
+        except Exception:
+            return None
+    m2 = re.match(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$", text)
+    if m2:
+        day, month, year = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
+        if year < 100:
+            year += 2000
+        try:
+            return datetime.date(year, month, day).strftime("%Y-%m-%d")
+        except Exception:
+            return None
+    return None
+
+
+_MONTH_NAME_TO_NUM = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+_WEEKDAY_NAME_TO_NUM = {
+    "monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "tues": 1,
+    "wednesday": 2, "wed": 2, "thursday": 3, "thu": 3, "thurs": 3,
+    "friday": 4, "fri": 4, "saturday": 5, "sat": 5, "sunday": 6, "sun": 6,
+}
+
+
+def resolve_event_date_text(value: str, today: Optional[datetime.date] = None) -> Optional[str]:
+    """Resolve a date expression ('28th of July', 'next Monday', already-ISO)
+    into an ISO YYYY-MM-DD string, assuming the current year unless that
+    would place the date clearly in the past."""
+    text = normalize_text_spaces(value or "")
+    if not text:
+        return None
+    today = today or datetime.date.today()
+    lowered_text = text.lower().rstrip(".,;:")
+
+    relative_day_map = {"today": 0, "tonight": 0, "tomorrow": 1, "tmrw": 1, "tmr": 1, "day after tomorrow": 2}
+    if lowered_text in relative_day_map:
+        return (today + datetime.timedelta(days=relative_day_map[lowered_text])).strftime("%Y-%m-%d")
+
+    weekday_pattern = "|".join(sorted(_WEEKDAY_NAME_TO_NUM.keys(), key=len, reverse=True))
+    weekday_match = re.match(r"^(next\s+|this\s+|coming\s+)?(" + weekday_pattern + r")$", lowered_text)
+    if weekday_match:
+        modifier = (weekday_match.group(1) or "").strip()
+        target_weekday = _WEEKDAY_NAME_TO_NUM[weekday_match.group(2)]
+        days_ahead = (target_weekday - today.weekday()) % 7
+        if modifier == "next" and days_ahead == 0:
+            days_ahead = 7
+        return (today + datetime.timedelta(days=days_ahead)).strftime("%Y-%m-%d")
+
+    iso_match = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", text)
+    if iso_match:
+        try:
+            y, m, d = int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))
+            return datetime.date(y, m, d).strftime("%Y-%m-%d")
+        except Exception:
+            pass
+
+    generic = _parse_date_text_to_iso(text)
+    if generic:
+        return generic
+
+    cleaned = re.sub(r"\b(\d+)(st|nd|rd|th)\b", r"\1", text, flags=re.IGNORECASE).replace(" of ", " ")
+    m = re.match(r"^(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?$", cleaned, flags=re.IGNORECASE)
+    if m:
+        day, month_name, year = m.group(1), m.group(2), m.group(3)
+    else:
+        m = re.match(r"^([A-Za-z]+)\s+(\d{1,2})(?:\s+(\d{4}))?$", cleaned, flags=re.IGNORECASE)
+        if not m:
+            return None
+        month_name, day, year = m.group(1), m.group(2), m.group(3)
+
+    month_num = _MONTH_NAME_TO_NUM.get(month_name.lower())
+    if not month_num:
+        return None
+    try:
+        day_num, year_num = int(day), (int(year) if year else today.year)
+        candidate = datetime.date(year_num, month_num, day_num)
+        if not year and (today - candidate).days > 210:
+            candidate = datetime.date(year_num + 1, month_num, day_num)
+        return candidate.strftime("%Y-%m-%d")
+    except Exception:
+        return None
+
+
+def parse_time_to_24h(value: str) -> Optional[str]:
+    """Normalize a time expression ('5 PM', '17:00', '5pm') to 24h 'HH:MM'."""
+    text = normalize_text_spaces(value or "").upper().replace(".", "")
+    if not text:
+        return None
+    m24 = re.match(r"^(\d{1,2}):(\d{2})$", text)
+    if m24:
+        h, mnt = int(m24.group(1)), int(m24.group(2))
+        if 0 <= h <= 23 and 0 <= mnt <= 59:
+            return f"{h:02d}:{mnt:02d}"
+    m = re.match(r"^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$", text)
+    if not m:
+        return None
+    hour = int(m.group(1))
+    minute = int(m.group(2)) if m.group(2) else 0
+    if hour == 12:
+        hour = 0
+    if m.group(3) == "PM":
+        hour += 12
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return f"{hour:02d}:{minute:02d}"
+
+
+_VAGUE_TIME_PERIOD_TO_HOUR = {
+    "morning": 10, "afternoon": 14, "evening": 17, "night": 19,
+    "tonight": 19, "noon": 12, "midday": 12, "midnight": 0,
+}
+
+
+def approx_hour_from_time_text(value: str) -> Optional[int]:
+    text = normalize_text_spaces(value or "").lower()
+    if not text:
+        return None
+    exact = parse_time_to_24h(text)
+    if exact:
+        try:
+            return int(exact.split(":")[0])
+        except Exception:
+            pass
+    m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", text, flags=re.IGNORECASE)
+    if m:
+        parsed = parse_time_to_24h(m.group(0))
+        if parsed:
+            try:
+                return int(parsed.split(":")[0])
+            except Exception:
+                pass
+    for period, hour in _VAGUE_TIME_PERIOD_TO_HOUR.items():
+        if period in text:
+            return hour
+    return None
+
+
+def duration_minutes_between(start_hhmm: str, end_hhmm: Optional[str], default_minutes: int = 60) -> int:
+    if not end_hhmm or not start_hhmm:
+        return default_minutes
+    try:
+        sh, sm = [int(x) for x in start_hhmm.split(":")]
+        eh, em = [int(x) for x in end_hhmm.split(":")]
+        delta = (eh * 60 + em) - (sh * 60 + sm)
+        return delta if delta > 0 else default_minutes
+    except Exception:
+        return default_minutes
+
+
+def title_similarity_score(keyword: str, title: str) -> float:
+    kw = (keyword or "").strip().lower()
+    ttl = (title or "").strip().lower()
+    if not kw or not ttl:
+        return 0.0
+    ratio = difflib.SequenceMatcher(None, kw, ttl).ratio()
+    kw_tokens = set(re.findall(r"[a-z0-9]+", kw))
+    ttl_tokens = set(re.findall(r"[a-z0-9]+", ttl))
+    overlap = (len(kw_tokens & ttl_tokens) / len(kw_tokens)) if kw_tokens else 0.0
+    score = (0.55 * ratio) + (0.45 * overlap)
+    if kw in ttl or ttl in kw:
+        score = max(score, 0.9)
+    return min(score, 1.0)
+
+
+def score_delete_event_candidate(event: dict, keyword: str, resolved_date: Optional[str], approx_hour: Optional[int]) -> dict:
+    title_score = title_similarity_score(keyword, event.get("title") or "")
+    date_score = 0.0
+    event_date = event.get("date") or ""
+    if resolved_date:
+        if event_date == resolved_date:
+            date_score = 1.0
+        else:
+            try:
+                d1 = datetime.datetime.strptime(event_date, "%Y-%m-%d").date()
+                d2 = datetime.datetime.strptime(resolved_date, "%Y-%m-%d").date()
+                date_score = 0.3 if abs((d1 - d2).days) <= 1 else 0.0
+            except Exception:
+                date_score = 0.0
+    time_score = 0.0
+    if approx_hour is not None:
+        try:
+            event_hour = int(str(event.get("time_slot") or "").split(":")[0])
+            diff = min(abs(event_hour - approx_hour), 24 - abs(event_hour - approx_hour))
+            time_score = max(0.0, 1.0 - (diff / 12.0))
+        except Exception:
+            time_score = 0.0
+    title_weight = 0.55
+    date_weight = 0.30 if resolved_date else 0.0
+    time_weight = 0.15 if approx_hour is not None else 0.0
+    used_weight = title_weight + date_weight + time_weight or 1.0
+    total_score = ((title_score * title_weight) + (date_score * date_weight) + (time_score * time_weight)) / used_weight
+    return {"event": event, "total_score": total_score, "title_score": title_score, "date_score": date_score, "time_score": time_score}
+
+
+def rank_delete_event_candidates(events: list, keyword: str, resolved_date: Optional[str], approx_hour: Optional[int]) -> list:
+    scored = [score_delete_event_candidate(e, keyword, resolved_date, approx_hour) for e in (events or [])]
+    scored.sort(key=lambda s: s["total_score"], reverse=True)
+    return scored
