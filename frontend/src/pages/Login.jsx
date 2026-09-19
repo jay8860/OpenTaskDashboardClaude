@@ -114,9 +114,9 @@ const Login = ({ onLogin }) => {
                 {/* Branding */}
                 <div className="flex flex-col items-center gap-3 z-10 mt-8">
                     <div className="bg-white/20 p-3 rounded-xl backdrop-blur-sm shadow-inner">
-                        <span className="text-3xl font-bold tracking-tight">O</span>
+                        <span className="text-3xl font-bold tracking-tight">T</span>
                     </div>
-                    <span className="text-xl font-medium opacity-90 tracking-wide uppercase letter-spacing-2">OpenTask SaaS</span>
+                    <span className="text-xl font-medium opacity-90 tracking-wide uppercase letter-spacing-2">Task Monitoring Dashboard</span>
                 </div>
 
                 {/* Center Content */}
@@ -136,9 +136,9 @@ const Login = ({ onLogin }) => {
 
                     <div className="mt-8 grid grid-cols-1 gap-2.5 w-full text-left">
                         {[
-                            'Every task has an owner, a deadline, and a status — always visible',
-                            'Departments, reviews, field visits, and meetings, all in one place',
-                            'See instantly what\'s overdue, what\'s stuck, and who\'s accountable',
+                            'Send a photo, a voice note, or a one-line message to your Telegram bot — AI reads it and creates a fully classified task automatically, no typing into a form required',
+                            'Department reviews, meeting minutes, and field visit follow-ups are tracked the same way as every other task — nothing lives in a separate register',
+                            'Every task has an owner, a deadline, and a status — always visible, nothing left to memory',
                         ].map((line) => (
                             <div key={line} className="flex items-start gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/10">
                                 <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-300 shrink-0" />
@@ -157,7 +157,7 @@ const Login = ({ onLogin }) => {
 
                 {/* Copyright */}
                 <div className="text-sm opacity-50 z-10 text-center mb-4">
-                    &copy; {date.getFullYear()} OpenTaskDashboard. All Rights Reserved.
+                    &copy; {date.getFullYear()} Task Monitoring Dashboard. All Rights Reserved.
                 </div>
             </motion.div>
 

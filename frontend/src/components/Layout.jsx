@@ -95,7 +95,7 @@ const Layout = ({ children, user, onLogout }) => {
                     </div>
                     {sidebarOpen && (
                         <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 }} className="min-w-0">
-                            <span className="font-bold text-lg text-slate-800 dark:text-white tracking-tight block leading-tight truncate">{orgName || 'OpenTask'}</span>
+                            <span className="font-bold text-lg text-slate-800 dark:text-white tracking-tight block leading-tight truncate">{orgName || 'Task Dashboard'}</span>
                             <span className="text-xs text-slate-400 font-medium">Task Dashboard</span>
                         </motion.div>
                     )}
@@ -170,7 +170,7 @@ const Layout = ({ children, user, onLogout }) => {
                                     <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-700 to-violet-700 flex items-center justify-center shrink-0 shadow-lg shadow-indigo-500/30">
                                         <span className="text-white font-bold text-lg">{(orgName || 'O')[0].toUpperCase()}</span>
                                     </div>
-                                    <span className="font-bold text-lg text-slate-800 dark:text-white truncate">{orgName || 'OpenTask'}</span>
+                                    <span className="font-bold text-lg text-slate-800 dark:text-white truncate">{orgName || 'Task Dashboard'}</span>
                                 </div>
                                 <button onClick={() => setMobileOpen(false)} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400">
                                     <X size={18} />
@@ -212,7 +212,7 @@ const Layout = ({ children, user, onLogout }) => {
                         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-700 to-violet-700 flex items-center justify-center shrink-0">
                             <span className="text-white font-bold text-sm">{(orgName || 'O')[0].toUpperCase()}</span>
                         </div>
-                        <span className="text-base font-bold text-slate-800 dark:text-white truncate">{orgName || 'OpenTask'}</span>
+                        <span className="text-base font-bold text-slate-800 dark:text-white truncate">{orgName || 'Task Dashboard'}</span>
                     </div>
                     <div className="flex gap-2 shrink-0">
                         <button onClick={toggleTheme} className="p-2 rounded-xl bg-slate-50 dark:bg-dark-bg border border-slate-200 dark:border-white/5 text-slate-500">

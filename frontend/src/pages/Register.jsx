@@ -41,7 +41,8 @@ const Register = () => {
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                         Most government offices track tasks in someone's memory or a diary — with no owner, no
                         deadline, and no record of what happened next. Registering here gives your organization
-                        a permanent, visible record of every task from creation to closure.
+                        a permanent, visible record of every task from creation to closure, with a Telegram bot
+                        that turns a photo, voice note, or one-line message into a classified task automatically.
                     </p>
                 </motion.div>
                 <motion.div
@@ -53,8 +54,8 @@ const Register = () => {
                         <div className="inline-flex p-3 bg-indigo-50 dark:bg-indigo-900/30 rounded-2xl text-indigo-600 dark:text-indigo-400 mb-4">
                             <Building2 size={32} />
                         </div>
-                        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Start Your SaaS</h1>
-                        <p className="text-slate-500 dark:text-slate-400 mt-2">Create your organization and get started.</p>
+                        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Register Your Organization</h1>
+                        <p className="text-slate-500 dark:text-slate-400 mt-2">Set up your organization's task monitoring dashboard.</p>
                     </div>
 
                     <form onSubmit={handleRegister} className="space-y-5">
