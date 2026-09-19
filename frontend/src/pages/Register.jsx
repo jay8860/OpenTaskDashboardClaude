@@ -34,18 +34,6 @@ const Register = () => {
         <div className="min-h-screen flex bg-slate-50 dark:bg-dark-bg transition-colors duration-300">
             <div className="flex-1 flex flex-col justify-center items-center p-8">
                 <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-md w-full mb-5 bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-2xl px-5 py-4"
-                >
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        Most government offices track tasks in someone's memory or a diary — with no owner, no
-                        deadline, and no record of what happened next. Registering here gives your organization
-                        a permanent, visible record of every task from creation to closure, with a Telegram bot
-                        that turns a photo, voice note, or one-line message into a classified task automatically.
-                    </p>
-                </motion.div>
-                <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="max-w-md w-full bg-white dark:bg-dark-card p-8 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800"

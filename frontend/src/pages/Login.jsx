@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Lock, User, Calendar as CalendarIcon, Moon, Sun } from 'lucide-react';
+import { Lock, User, Calendar as CalendarIcon, Moon, Sun, Download, Loader2 } from 'lucide-react';
 
 import { api } from '../services/api';
+import { buildGuidePdf } from '../utils/guidePdf';
 
 const Login = ({ onLogin }) => {
     const [username, setUsername] = useState('');
@@ -11,6 +12,7 @@ const Login = ({ onLogin }) => {
     const [role, setRole] = useState('viewer'); // viewer or admin
     const [darkMode, setDarkMode] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [downloadingGuide, setDownloadingGuide] = useState(false);
 
     // Auth Features
     const [showForgot, setShowForgot] = useState(false);
@@ -98,6 +100,15 @@ const Login = ({ onLogin }) => {
         }
     };
 
+    const handleDownloadGuide = async () => {
+        setDownloadingGuide(true);
+        try {
+            await buildGuidePdf();
+        } finally {
+            setDownloadingGuide(false);
+        }
+    };
+
     const date = new Date();
     const formattedDate = date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -126,33 +137,24 @@ const Login = ({ onLogin }) => {
                             Nothing Falls <br /> Through the Cracks
                         </h1>
                         <div className="h-1 w-24 bg-indigo-400 mx-auto rounded-full mb-5 opacity-80"></div>
-                        <p className="opacity-90 text-base leading-relaxed">
-                            In most government offices, a task raised in a meeting or a citizen's complaint has
-                            no permanent record — it lives in someone's memory until it's forgotten. This
-                            platform gives every task an owner, a deadline, and a visible status from creation
-                            to closure, so follow-up never depends on who remembers to ask.
-                        </p>
+                        <p className="opacity-90 text-lg font-medium leading-relaxed">Task Tracking for Government &amp; Public Offices</p>
                     </div>
 
-                    <div className="mt-8 grid grid-cols-1 gap-2.5 w-full text-left">
-                        {[
-                            'Send a photo, a voice note, or a one-line message to your Telegram bot — AI reads it and creates a fully classified task automatically, no typing into a form required',
-                            'Department reviews, meeting minutes, and field visit follow-ups are tracked the same way as every other task — nothing lives in a separate register',
-                            'Every task has an owner, a deadline, and a status — always visible, nothing left to memory',
-                        ].map((line) => (
-                            <div key={line} className="flex items-start gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/10">
-                                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-300 shrink-0" />
-                                <span className="text-sm opacity-95">{line}</span>
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className="mt-8 backdrop-blur-md bg-white/10 p-4 px-8 rounded-full border border-white/20 shadow-2xl">
+                    <div className="mt-10 backdrop-blur-md bg-white/10 p-4 px-8 rounded-full border border-white/20 shadow-2xl">
                         <div className="flex items-center gap-4">
                             <CalendarIcon size={24} className="text-indigo-200" />
                             <span className="text-lg font-medium tracking-wide">{formattedDate}</span>
                         </div>
                     </div>
+
+                    <button
+                        onClick={handleDownloadGuide}
+                        disabled={downloadingGuide}
+                        className="mt-6 inline-flex items-center gap-2 text-sm font-medium opacity-80 hover:opacity-100 transition-opacity disabled:opacity-50"
+                    >
+                        {downloadingGuide ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                        {downloadingGuide ? 'Preparing PDF…' : 'Download the Getting Started Guide (PDF)'}
+                    </button>
                 </div>
 
                 {/* Copyright */}
