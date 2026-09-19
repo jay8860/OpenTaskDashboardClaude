@@ -120,16 +120,34 @@ const Login = ({ onLogin }) => {
                 </div>
 
                 {/* Center Content */}
-                <div className="flex-1 flex flex-col justify-center items-center z-10 text-center">
+                <div className="flex-1 flex flex-col justify-center items-center z-10 text-center max-w-lg mx-auto">
                     <div>
-                        <h1 className="text-4xl md:text-6xl font-extrabold leading-tight mb-6 tracking-tight drop-shadow-sm">
-                            Task Monitoring <br /> SaaS Edition
+                        <h1 className="text-4xl md:text-5xl font-extrabold leading-tight mb-4 tracking-tight drop-shadow-sm">
+                            Nothing Falls <br /> Through the Cracks
                         </h1>
-                        <div className="h-1 w-24 bg-indigo-400 mx-auto rounded-full mb-4 opacity-80"></div>
-                        <p className="opacity-90 text-xl font-medium leading-relaxed">Modern Task Management <br /> for Organizations</p>
+                        <div className="h-1 w-24 bg-indigo-400 mx-auto rounded-full mb-5 opacity-80"></div>
+                        <p className="opacity-90 text-base leading-relaxed">
+                            In most government offices, a task raised in a meeting or a citizen's complaint has
+                            no permanent record — it lives in someone's memory until it's forgotten. This
+                            platform gives every task an owner, a deadline, and a visible status from creation
+                            to closure, so follow-up never depends on who remembers to ask.
+                        </p>
                     </div>
 
-                    <div className="mt-10 backdrop-blur-md bg-white/10 p-4 px-8 rounded-full border border-white/20 shadow-2xl">
+                    <div className="mt-8 grid grid-cols-1 gap-2.5 w-full text-left">
+                        {[
+                            'Every task has an owner, a deadline, and a status — always visible',
+                            'Departments, reviews, field visits, and meetings, all in one place',
+                            'See instantly what\'s overdue, what\'s stuck, and who\'s accountable',
+                        ].map((line) => (
+                            <div key={line} className="flex items-start gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/10">
+                                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-300 shrink-0" />
+                                <span className="text-sm opacity-95">{line}</span>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="mt-8 backdrop-blur-md bg-white/10 p-4 px-8 rounded-full border border-white/20 shadow-2xl">
                         <div className="flex items-center gap-4">
                             <CalendarIcon size={24} className="text-indigo-200" />
                             <span className="text-lg font-medium tracking-wide">{formattedDate}</span>

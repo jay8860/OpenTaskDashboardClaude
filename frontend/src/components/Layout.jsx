@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
     LayoutDashboard, Building2, ClipboardList, Calendar, LogOut,
     Sun, Moon, Menu, ChevronRight, Users, X, CheckSquare, Map, ShieldCheck,
-    BarChart3, FileStack, Settings, Plug, Shield,
+    BarChart3, FileStack, Settings, Plug, Shield, HelpCircle,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { canAccessModule } from '../utils/access';
@@ -25,6 +25,7 @@ const Layout = ({ children, user, onLogout }) => {
 
     const menuItems = [
         { icon: LayoutDashboard, label: 'Overview', path: '/', desc: 'Dashboard home', module: 'overview' },
+        { icon: HelpCircle, label: 'Getting Started', path: '/guide', desc: 'How to use this platform' },
         { icon: FileStack, label: 'General Info', path: '/general-info', desc: 'District brief & references', module: 'general_info' },
         { icon: ClipboardList, label: 'Tasks', path: '/tasks', desc: 'Action tracking', module: 'tasks' },
         { icon: Building2, label: 'Departments', path: '/departments', desc: 'Dept. & reviews', module: 'departments' },

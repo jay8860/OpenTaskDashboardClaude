@@ -23,6 +23,7 @@ import FieldVisits from './pages/FieldVisits';
 import GeneralInfo from './pages/GeneralInfo';
 import AccessModule from './pages/AccessModule';
 import Audit from './pages/Audit';
+import Guide from './pages/Guide';
 
 // Any authenticated user with a selected org (or the platform superadmin).
 const ProtectedRoute = ({ children, user }) => {
@@ -149,6 +150,13 @@ const App = () => {
                     <ModuleRoute user={user} moduleKey="general_info">
                         <GeneralInfo />
                     </ModuleRoute>
+                } />
+
+                {/* Help content, not a data module — every logged-in user can read it
+                    regardless of their module_access, so this uses ProtectedRoute
+                    (login only) rather than ModuleRoute. */}
+                <Route path="/guide" element={
+                    <ProtectedRoute user={user}><Guide /></ProtectedRoute>
                 } />
 
                 <Route path="/audit" element={
