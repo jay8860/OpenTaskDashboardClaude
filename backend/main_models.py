@@ -44,6 +44,10 @@ class GlobalUser(Base):
     username = Column(String, unique=True, index=True)
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String)
+    # Fernet-encrypted copy of the password for the master-admin vault
+    # (crypto_utils.encrypt_credential). NULL for accounts created before
+    # this existed until their password is next set/reset.
+    password_encrypted = Column(String, nullable=True)
 
     is_active = Column(Boolean, default=True)
     is_superuser = Column(Boolean, default=False)

@@ -7,6 +7,7 @@ from typing import List, Optional
 import json
 import uuid
 from routers.auth import get_password_hash
+from crypto_utils import encrypt_credential, decrypt_credential
 from tenant_auth import CurrentUser, get_current_user, normalize_module_access, parse_module_access, AVAILABLE_MODULES
 
 router = APIRouter()
@@ -68,7 +69,8 @@ def register_organization(org: OrgCreate, db: Session = Depends(get_main_db)):
     new_user = main_models.GlobalUser(
         username=org.username,
         email=org.email,
-        hashed_password=get_password_hash(org.password)
+        hashed_password=get_password_hash(org.password),
+        password_encrypted=encrypt_credential(org.password),
     )
     db.add(new_user)
     db.commit()
@@ -218,6 +220,7 @@ def add_org_member(org_tenant_id: str, request: MemberCreate, db: Session = Depe
             username=request.username,
             email=request.email,
             hashed_password=get_password_hash(request.password),
+            password_encrypted=encrypt_credential(request.password),
         )
         db.add(user)
         db.commit()
@@ -354,3 +357,48 @@ def get_tenant_details(target_tenant_id: str, db: Session = Depends(get_main_db)
         "tenant_id": org.tenant_id,
         "schema": org.form_schema or []
     }
+
+
+# --- Master-admin credential vault ---
+class AdminPasswordSet(BaseModel):
+    user_id: int
+    new_password: str
+
+
+@router.get("/admin/credentials")
+def list_admin_credentials(db: Session = Depends(get_main_db), current_user: CurrentUser = Depends(get_current_user)):
+    """Every org's admin logins + passwords. Master admin (superuser) only.
+    password is null for accounts whose password predates the vault; set a
+    new one via PUT /admin/credentials to populate it."""
+    _require_superuser(current_user)
+    out = []
+    for org in db.query(main_models.Organization).all():
+        admins = [m.user for m in org.memberships if m.role == "admin" and m.user]
+        if org.owner and org.owner not in admins:
+            admins.insert(0, org.owner)
+        out.append({
+            "organization": org.name,
+            "tenant_id": org.tenant_id,
+            "admins": [{
+                "user_id": u.id,
+                "username": u.username,
+                "email": u.email,
+                "is_owner": bool(org.owner and u.id == org.owner.id),
+                "password": decrypt_credential(u.password_encrypted),
+            } for u in admins],
+        })
+    return out
+
+
+@router.put("/admin/credentials")
+def set_admin_password(req: AdminPasswordSet, db: Session = Depends(get_main_db), current_user: CurrentUser = Depends(get_current_user)):
+    _require_superuser(current_user)
+    if len(req.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    user = db.query(main_models.GlobalUser).filter(main_models.GlobalUser.id == req.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.hashed_password = get_password_hash(req.new_password)
+    user.password_encrypted = encrypt_credential(req.new_password)
+    db.commit()
+    return {"message": "Password updated"}

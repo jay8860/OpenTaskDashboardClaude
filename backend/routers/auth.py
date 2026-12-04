@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import secrets
 import os
 
+from crypto_utils import encrypt_credential
 from tenant_auth import get_current_user as _get_current_tenant_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -96,12 +97,6 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         }
     }
 
-# --- Debug Endpoints ---
-@router.get("/debug/users")
-def debug_users(db: Session = Depends(get_db)):
-    users = db.query(models.GlobalUser).all()
-    return [{"username": u.username, "email": u.email} for u in users]
-
 # Hint system removed for global SaaS as it's less secure.
 
 
@@ -148,6 +143,7 @@ def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db))
     
     # Reset
     user.hashed_password = get_password_hash(request.new_password)
+    user.password_encrypted = encrypt_credential(request.new_password)
     user.reset_token = None
     user.reset_token_expiry = None
     db.commit()
