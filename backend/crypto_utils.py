@@ -36,3 +36,26 @@ def mask_secret(plain: str, keep: int = 4) -> str:
     if len(plain) <= keep:
         return "*" * len(plain)
     return f"{'*' * (len(plain) - keep)}{plain[-keep:]}"
+
+
+# --- Recoverable org-admin credentials (master-admin vault) ---------------
+# Org admin passwords are bcrypt/pbkdf2-hashed for login AND kept as a
+# Fernet-encrypted copy so the platform master admin can look them up.
+# Set CREDENTIAL_ENCRYPTION_KEY (any long random string) in Railway Variables
+# so this key is independent of SECRET_KEY; falls back to SECRET_KEY.
+# WARNING: changing/losing this key makes all stored copies unreadable.
+_CRED_KEY_SRC = os.getenv("CREDENTIAL_ENCRYPTION_KEY") or _SECRET_KEY
+_cred_fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(("cred:" + _CRED_KEY_SRC).encode("utf-8")).digest()))
+
+
+def encrypt_credential(plain: str) -> str:
+    return _cred_fernet.encrypt(plain.encode("utf-8")).decode("ascii") if plain else ""
+
+
+def decrypt_credential(token: str):
+    if not token:
+        return None
+    try:
+        return _cred_fernet.decrypt(token.encode("ascii")).decode("utf-8")
+    except (InvalidToken, ValueError):
+        return None

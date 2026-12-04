@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 
 const UserManagement = () => {
     const [users, setUsers] = useState([]);
+    const [creds, setCreds] = useState({});
+    const [shown, setShown] = useState({});
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [newUser, setNewUser] = useState({ name: '', username: '', email: '', password: '' });
@@ -15,6 +17,8 @@ const UserManagement = () => {
         try {
             const data = await api.getTenants();
             setUsers(data);
+            const c = await api.getAdminCredentials();
+            setCreds(Object.fromEntries(c.map(o => [o.tenant_id, o.admins])));
         } catch (error) {
             console.error("Failed to fetch users", error);
         } finally {
@@ -36,6 +40,17 @@ const UserManagement = () => {
             alert("User created successfully!");
         } catch (error) {
             alert("Failed to create user: " + (error.response?.data?.detail || error.message));
+        }
+    };
+
+    const handleSetPassword = async (userId) => {
+        const pw = prompt("New admin password (min 6 characters):");
+        if (!pw) return;
+        try {
+            await api.setAdminPassword(userId, pw);
+            fetchUsers();
+        } catch (error) {
+            alert("Failed: " + (error.response?.data?.detail || error.message));
         }
     };
 
@@ -84,6 +99,7 @@ const UserManagement = () => {
                                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Username</th>
                                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Tenant ID</th>
                                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Owner Email</th>
+                                <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Admin Login / Password</th>
                                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Created At</th>
                                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right">Actions</th>
                             </tr>
@@ -95,6 +111,24 @@ const UserManagement = () => {
                                     <td className="px-6 py-4 text-slate-600 dark:text-slate-300 font-mono text-sm">@{user.username}</td>
                                     <td className="px-6 py-4 text-slate-500 font-mono text-xs">{user.tenant_id}</td>
                                     <td className="px-6 py-4 text-slate-500">{user.owner_email}</td>
+                                    <td className="px-6 py-4 text-xs font-mono">
+                                        {(creds[user.tenant_id] || []).map(a => {
+                                            const k = `${user.tenant_id}:${a.user_id}`;
+                                            return (
+                                                <div key={k} className="flex items-center gap-2 mb-1">
+                                                    <span className="text-slate-700 dark:text-slate-200">{a.username}</span>
+                                                    <span className="text-slate-400">/</span>
+                                                    {a.password === null
+                                                        ? <button onClick={() => handleSetPassword(a.user_id)} className="text-amber-600 underline">not stored – set</button>
+                                                        : <>
+                                                            <span className="text-slate-700 dark:text-slate-200">{shown[k] ? a.password : '••••••••'}</span>
+                                                            <button onClick={() => setShown({ ...shown, [k]: !shown[k] })} className="text-indigo-600 underline">{shown[k] ? 'hide' : 'show'}</button>
+                                                            <button onClick={() => navigator.clipboard.writeText(a.password)} className="text-slate-500 underline">copy</button>
+                                                        </>}
+                                                </div>
+                                            );
+                                        })}
+                                    </td>
                                     <td className="px-6 py-4 text-slate-500 text-sm">
                                         {new Date(user.created_at).toLocaleDateString()}
                                     </td>

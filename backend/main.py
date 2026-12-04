@@ -11,6 +11,7 @@ from routers import (
 )
 from tenant_auth import resolve_current_user, AVAILABLE_MODULES
 from passlib.context import CryptContext
+from crypto_utils import encrypt_credential
 from sqlalchemy.orm import Session
 import os
 from dotenv import load_dotenv
@@ -21,12 +22,22 @@ load_dotenv()
 # Ensure all main DB tables exist
 Base.metadata.create_all(bind=main_engine)
 
+def _migrate_main_db():
+    """create_all() never adds columns to existing tables; add the vault column."""
+    from sqlalchemy import inspect as _inspect, text as _text
+    cols = {c["name"] for c in _inspect(main_engine).get_columns("global_users")}
+    if "password_encrypted" not in cols:
+        with main_engine.begin() as conn:
+            conn.execute(_text('ALTER TABLE global_users ADD COLUMN password_encrypted VARCHAR'))
+
+_migrate_main_db()
+
 def ensure_superadmin():
     """Create superadmin account on startup if it doesn't exist."""
     pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
     email = os.getenv("ADMIN_EMAIL", "admin@example.com")
-    username = os.getenv("ADMIN_USERNAME", "superadmin")
-    password = os.getenv("ADMIN_PASSWORD")
+    username = os.getenv("ADMIN_USERNAME", "admin")
+    password = os.getenv("ADMIN_PASSWORD", "admin@han")
 
     db: Session = next(get_main_db())
     try:
@@ -43,6 +54,7 @@ def ensure_superadmin():
                 username=username,
                 email=email,
                 hashed_password=pwd_context.hash(password),
+                password_encrypted=encrypt_credential(password),
                 is_superuser=True,
                 is_active=True
             )
@@ -50,6 +62,14 @@ def ensure_superadmin():
             db.commit()
             print(f"✅ Superadmin created: {username}")
         else:
+            # Railway variable is the source of truth for the master login:
+            # changing ADMIN_PASSWORD and redeploying rotates it.
+            if password and not pwd_context.verify(password, existing.hashed_password or ""):
+                existing.hashed_password = pwd_context.hash(password)
+                existing.password_encrypted = encrypt_credential(password)
+                existing.is_superuser = True
+                db.commit()
+                print(f"🔑 Superadmin password synced from ADMIN_PASSWORD: {username}")
             print(f"✅ Superadmin already exists: {username}")
     finally:
         db.close()

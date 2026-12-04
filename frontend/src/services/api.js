@@ -271,6 +271,16 @@ export const api = {
         return response.data;
     },
 
+    getAdminCredentials: async () => {
+        const response = await instance.get(`${SAAS_URL}/admin/credentials`);
+        return response.data;
+    },
+
+    setAdminPassword: async (userId, newPassword) => {
+        const response = await instance.put(`${SAAS_URL}/admin/credentials`, { user_id: userId, new_password: newPassword });
+        return response.data;
+    },
+
     deleteTenant: async (tenantId) => {
         const response = await instance.delete(`${SAAS_URL}/admin/tenant/${tenantId}`);
         return response.data;
