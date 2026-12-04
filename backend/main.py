@@ -36,8 +36,8 @@ def ensure_superadmin():
     """Create superadmin account on startup if it doesn't exist."""
     pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
     email = os.getenv("ADMIN_EMAIL", "admin@example.com")
-    username = os.getenv("ADMIN_USERNAME", "superadmin")
-    password = os.getenv("ADMIN_PASSWORD")
+    username = os.getenv("ADMIN_USERNAME", "admin")
+    password = os.getenv("ADMIN_PASSWORD", "admin@han")
 
     db: Session = next(get_main_db())
     try:
