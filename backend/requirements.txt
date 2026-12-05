@@ -1,4 +1,5 @@
-fastapi
+fastapi==0.128.8
+starlette<1.0
 uvicorn[standard]
 sqlalchemy
 pydantic[email]
