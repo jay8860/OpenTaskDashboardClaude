@@ -23,12 +23,28 @@ load_dotenv()
 Base.metadata.create_all(bind=main_engine)
 
 def _migrate_main_db():
-    """create_all() never adds columns to existing tables; add the vault column."""
+    """create_all() never adds columns to existing tables; add any model column
+    missing from an older main.db (organizations, global_users, memberships)."""
     from sqlalchemy import inspect as _inspect, text as _text
-    cols = {c["name"] for c in _inspect(main_engine).get_columns("global_users")}
-    if "password_encrypted" not in cols:
-        with main_engine.begin() as conn:
-            conn.execute(_text('ALTER TABLE global_users ADD COLUMN password_encrypted VARCHAR'))
+    insp = _inspect(main_engine)
+    existing_tables = set(insp.get_table_names())
+    for table in Base.metadata.sorted_tables:
+        if table.name not in existing_tables:
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have:
+                continue
+            try:
+                ctype = col.type.compile(dialect=main_engine.dialect)
+            except Exception:
+                ctype = "TEXT"
+            try:
+                with main_engine.begin() as conn:
+                    conn.execute(_text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ctype}'))
+                print(f"ℹ️  Main DB migration: added {table.name}.{col.name}")
+            except Exception as exc:
+                print(f"⚠️  Main DB migration failed for {table.name}.{col.name}: {exc}")
 
 _migrate_main_db()
 
