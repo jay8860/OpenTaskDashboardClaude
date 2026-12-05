@@ -111,7 +111,6 @@ export const api = {
         if (filters.priority) params.append('priority', filters.priority);
         if (filters.is_today !== undefined) params.append('is_today', filters.is_today);
         if (filters.is_pinned !== undefined) params.append('is_pinned', filters.is_pinned);
-        if (filters.has_attachments !== undefined) params.append('has_attachments', filters.has_attachments);
         if (filters.search) params.append('search', filters.search);
         if (filters.sortBy) params.append('sort_by', filters.sortBy);
         if (filters.sortDir) params.append('sort_dir', filters.sortDir);
@@ -160,22 +159,8 @@ export const api = {
         return response.data;
     },
 
-    uploadTaskImage: async (taskId, file) => {
-        const fd = new FormData();
-        fd.append('image', file);
-        const response = await instance.post(`${API_URL}/${taskId}/upload-image`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-        return response.data;
-    },
-
     getTaskAttachments: async (taskId) => {
         const response = await instance.get(`${API_URL}/${taskId}/attachments`);
-        return response.data;
-    },
-
-    uploadTaskAttachments: async (taskId, fileOrFiles) => {
-        const fd = new FormData();
-        appendFiles(fd, fileOrFiles);
-        const response = await instance.post(`${API_URL}/${taskId}/attachments`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
         return response.data;
     },
 
