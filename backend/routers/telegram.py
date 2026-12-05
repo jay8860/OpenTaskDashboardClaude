@@ -623,13 +623,6 @@ def _dispatch_message(db: Session, tenant_id: str, bot_token: str, api_key: str,
         caption = normalize_text_spaces(message.get("caption") or "")
         image_b64 = base64.b64encode(raw).decode("ascii")
         result = _create_tasks_from_gemini(db, api_key, caption, media_b64=image_b64, media_mime="image/jpeg")
-        # Best-effort: attach the photo to the most recently created task.
-        last_task = db.query(tenant_models.Task).filter(tenant_models.Task.source == "telegram").order_by(tenant_models.Task.id.desc()).first()
-        if last_task:
-            url = _save_task_image(tenant_id, last_task.id, raw)
-            if url:
-                last_task.image_url = url
-                db.commit()
         return result
 
     if document:
@@ -674,15 +667,8 @@ def _handle_document_attachment(db: Session, tenant_id: str, bot_token: str, api
                 pass
 
     if not prompt_source.strip():
-        return "📎 Saved — add a caption describing what to do with this file so I can create a task from it."
+        return "Add a caption describing what to do with this file so I can create a task from it (files are not stored)."
 
     result = _create_tasks_from_gemini(db, api_key, prompt_source)
 
-    last_task = db.query(tenant_models.Task).filter(
-        tenant_models.Task.source == "telegram"
-    ).order_by(tenant_models.Task.id.desc()).first()
-    if last_task:
-        attached = _store_task_attachment_bytes(db, tenant_id, last_task.id, raw, filename, document.get("mime_type"))
-        if attached:
-            result += "\n📎 File attached to the task."
     return result

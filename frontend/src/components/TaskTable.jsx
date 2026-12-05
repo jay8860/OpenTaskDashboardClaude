@@ -203,7 +203,7 @@ const AttachmentIcon = ({ fileType, size = 14 }) => {
 };
 
 // ── Attachments Popover (compliance proof uploads) ─────────────────────────────
-const AttachmentsPopover = ({ task, onOpenImage, onDelete, onClose, onAddMore, isAdmin }) => {
+const AttachmentsPopover = ({ task, onOpenImage, onDelete, onClose, isAdmin }) => {
     const attachments = task.attachments || [];
     const [confirmId, setConfirmId] = useState(null);
 
@@ -212,21 +212,13 @@ const AttachmentsPopover = ({ task, onOpenImage, onDelete, onClose, onAddMore, i
             <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-black uppercase tracking-widest text-slate-400">Attachments</p>
                 <div className="flex items-center gap-1">
-                    <button
-                        type="button"
-                        onClick={onAddMore}
-                        title="Add more files"
-                        className="p-1 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/10 text-indigo-500 hover:text-indigo-700"
-                    >
-                        <Paperclip size={13} />
-                    </button>
                     <button onClick={onClose} title="Close" className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400">
                         <X size={13} />
                     </button>
                 </div>
             </div>
             {attachments.length === 0 ? (
-                <p className="text-xs text-slate-400 py-4 text-center">No files uploaded yet.</p>
+                <p className="text-xs text-slate-400 py-4 text-center">No files.</p>
             ) : (
                 <div className="space-y-1">
                     {attachments.map((a) => (
@@ -806,7 +798,6 @@ const TaskTable = ({
     employees = [],
     onUpdate,
     onDelete,
-    onUploadAttachments,
     onDeleteAttachment,
     onScheduleTask,
     onAddToFieldVisitNotepad,
@@ -821,7 +812,6 @@ const TaskTable = ({
     const [calendarId, setCalendarId] = useState(null);
     const [stenoId, setStenoId] = useState(null);
     const [attachmentsTaskId, setAttachmentsTaskId] = useState(null);
-    const [uploadingTaskId, setUploadingTaskId] = useState(null);
     const [bulkDrafts, setBulkDrafts] = useState({});
     const [savingCells, setSavingCells] = useState({});
     const [scheduleTask, setScheduleTask] = useState(null);
@@ -830,8 +820,6 @@ const TaskTable = ({
     const stenoRef = useRef(null);
     const attachmentsRef = useRef(null);
     const scheduleRef = useRef(null);
-    const fileInputRef = useRef(null);
-    const uploadTargetTaskId = useRef(null);
 
     // Close popups on outside click
     useEffect(() => {
@@ -889,24 +877,6 @@ const TaskTable = ({
 
     const handleQuickAction = async (id, patch) => {
         await onUpdate(id, patch);
-    };
-
-    const triggerAttachmentUpload = (taskId) => {
-        uploadTargetTaskId.current = taskId;
-        fileInputRef.current?.click();
-    };
-
-    const handleAttachmentFilesSelected = async (e) => {
-        const files = Array.from(e.target.files || []);
-        const taskId = uploadTargetTaskId.current;
-        e.target.value = '';
-        if (!files.length || !taskId || !onUploadAttachments) return;
-        setUploadingTaskId(taskId);
-        try {
-            await onUploadAttachments(taskId, files);
-        } finally {
-            setUploadingTaskId(null);
-        }
     };
 
     const setBulkField = (taskId, field, value) => {
@@ -1010,14 +980,6 @@ const TaskTable = ({
                 isOpen={!!imageModalUrl}
                 imageUrl={imageModalUrl}
                 onClose={() => setImageModalUrl(null)}
-            />
-            <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept=".png,.jpg,.jpeg,.webp,.gif,.heic,.pdf,.xlsx,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt"
-                className="hidden"
-                onChange={handleAttachmentFilesSelected}
             />
             <table className="w-full min-w-[1400px] text-sm">
                 <thead>
@@ -1367,22 +1329,17 @@ const TaskTable = ({
                                                 </button>
                                             )}
 
-                                            {/* Attachments / compliance proof upload */}
-                                            <div className="relative" ref={attachmentsTaskId === task.id ? attachmentsRef : null}>
+                                            {/* Existing attachments (read-only + delete; uploads removed) */}
+                                            {(task.attachments || []).length > 0 && <div className="relative" ref={attachmentsTaskId === task.id ? attachmentsRef : null}>
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        if ((task.attachments || []).length > 0) {
-                                                            setAttachmentsTaskId(attachmentsTaskId === task.id ? null : task.id);
-                                                        } else {
-                                                            triggerAttachmentUpload(task.id);
-                                                        }
+                                                        setAttachmentsTaskId(attachmentsTaskId === task.id ? null : task.id);
                                                     }}
-                                                    title={(task.attachments || []).length > 0 ? 'View attachments' : 'Upload file (compliance proof)'}
+                                                    title="View attachments"
                                                     className={`relative p-1.5 rounded-lg transition-colors ${(task.attachments || []).length > 0 ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:text-indigo-600'}`}
-                                                    disabled={uploadingTaskId === task.id}
-                                                >
-                                                    <Paperclip size={13} className={uploadingTaskId === task.id ? 'animate-pulse' : ''} />
+                                                                                >
+                                                    <Paperclip size={13} />
                                                     {(task.attachments || []).length > 0 && (
                                                         <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
                                                             {task.attachments.length}
@@ -1398,13 +1355,12 @@ const TaskTable = ({
                                                                 isAdmin={isAdmin}
                                                                 onOpenImage={(url) => { setImageModalUrl(url); setAttachmentsTaskId(null); }}
                                                                 onDelete={(attachmentId) => onDeleteAttachment?.(attachmentId, task.id)}
-                                                                onAddMore={() => triggerAttachmentUpload(task.id)}
                                                                 onClose={() => setAttachmentsTaskId(null)}
                                                             />
                                                         </motion.div>
                                                     )}
                                                 </AnimatePresence>
-                                            </div>
+                                            </div>}
 
                                             {/* WhatsApp */}
                                             <button

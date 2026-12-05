@@ -443,63 +443,6 @@ def task_to_dict(t: models.Task) -> dict:
     }
 
 
-def _store_task_image(tenant_id: str, task_id: int, upload: UploadFile) -> str:
-    filename = (upload.filename or "").strip()
-    ext = Path(filename).suffix.lower()
-    if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
-        raise HTTPException(status_code=400, detail="Unsupported image format. Use PNG/JPG/WEBP.")
-
-    stored_name = f"task_{task_id}_{uuid.uuid4().hex}.png"
-    out_path = os.path.join(_task_upload_dir(tenant_id), stored_name)
-
-    total = 0
-    try:
-        raw = upload.file.read()
-        total = len(raw or b"")
-        if total > MAX_TASK_IMAGE_BYTES:
-            raise HTTPException(status_code=413, detail="Image too large.")
-    finally:
-        try:
-            upload.file.close()
-        except Exception:
-            pass
-
-    try:
-        with Image.open(BytesIO(raw)) as im:
-            im = im.convert("RGB")
-            max_w = 1400
-            max_h = 1400
-            im.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
-            im.save(out_path, format="PNG", optimize=True)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        try:
-            if os.path.exists(out_path):
-                os.remove(out_path)
-        except Exception:
-            pass
-        raise HTTPException(status_code=400, detail=f"Invalid image: {exc}")
-
-    return f"/uploads/{_safe_tenant(tenant_id)}/tasks/{stored_name}"
-
-
-@router.post("/{task_id}/image")
-def upload_task_image(
-    task_id: int, image: UploadFile = File(...),
-    tenant_id: str = Header(None, alias="X-Tenant-ID"),
-    db: Session = Depends(get_db),
-):
-    task = db.query(models.Task).filter(models.Task.id == task_id).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    url = _store_task_image(tenant_id, task_id, image)
-    task.image_url = url
-    db.commit()
-    db.refresh(task)
-    return task_to_dict(task)
-
-
 def attachment_to_dict(a: models.TaskAttachment) -> dict:
     return {
         "id": a.id,
@@ -513,165 +456,12 @@ def attachment_to_dict(a: models.TaskAttachment) -> dict:
     }
 
 
-def _store_task_attachment(tenant_id: str, task_id: int, upload: UploadFile) -> models.TaskAttachment:
-    filename = (upload.filename or "").strip()
-    ext = Path(filename).suffix.lower()
-    file_type = ATTACHMENT_TYPE_BY_EXT.get(ext)
-    if not file_type:
-        supported = ", ".join(sorted(ATTACHMENT_TYPE_BY_EXT))
-        raise HTTPException(status_code=400, detail=f"Unsupported file format: {ext or 'unknown'}. Supported: {supported}")
-
-    stored_name = f"task_{task_id}_{uuid.uuid4().hex}{ext}"
-    out_path = os.path.join(_task_attachment_dir(tenant_id), stored_name)
-
-    total = 0
-    try:
-        with open(out_path, "wb") as out:
-            while True:
-                chunk = upload.file.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_TASK_ATTACHMENT_BYTES:
-                    out.close()
-                    if os.path.exists(out_path):
-                        os.remove(out_path)
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"File too large. Max allowed: {MAX_TASK_ATTACHMENT_BYTES // (1024 * 1024)} MB",
-                    )
-                out.write(chunk)
-    finally:
-        try:
-            upload.file.close()
-        except Exception:
-            pass
-
-    return models.TaskAttachment(
-        task_id=task_id,
-        file_url=f"/uploads/{_safe_tenant(tenant_id)}/task-attachments/{stored_name}",
-        original_filename=filename or stored_name,
-        file_type=file_type,
-        file_extension=ext,
-        file_size=total,
-    )
-
-
 @router.get("/{task_id}/attachments")
 def list_task_attachments(task_id: int, db: Session = Depends(get_db)):
     task = db.query(models.Task).filter(models.Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     return [attachment_to_dict(a) for a in (task.attachments or [])]
-
-
-@router.post("/{task_id}/attachments")
-def upload_task_attachments(
-    task_id: int,
-    files: List[UploadFile] = File(...),
-    tenant_id: str = Header(None, alias="X-Tenant-ID"),
-    db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
-):
-    task = db.query(models.Task).filter(models.Task.id == task_id).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-
-    valid_files = [f for f in files if (f.filename or "").strip()]
-    if not valid_files:
-        raise HTTPException(status_code=400, detail="At least one valid file is required")
-
-    created: List[models.TaskAttachment] = []
-    try:
-        for upload in valid_files:
-            attachment = _store_task_attachment(tenant_id, task_id, upload)
-            db.add(attachment)
-            created.append(attachment)
-        db.commit()
-    except HTTPException:
-        db.rollback()
-        for attachment in created:
-            try:
-                path = os.path.join(_task_attachment_dir(tenant_id), os.path.basename(attachment.file_url))
-                if os.path.exists(path):
-                    os.remove(path)
-            except Exception:
-                pass
-        raise
-
-    for attachment in created:
-        db.refresh(attachment)
-
-    if current_user:
-        names = ", ".join(a.original_filename or "file" for a in created)
-        _audit_log(db, current_user, "updated", task_id, f"Uploaded {len(created)} attachment(s) to task {task.task_number}: {names}")
-        db.commit()
-
-    db.refresh(task)
-    return task_to_dict(task)
-
-
-@router.delete("/attachments/{attachment_id}")
-def delete_task_attachment(
-    attachment_id: int,
-    tenant_id: str = Header(None, alias="X-Tenant-ID"),
-    db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
-):
-    attachment = db.query(models.TaskAttachment).filter(models.TaskAttachment.id == attachment_id).first()
-    if not attachment:
-        raise HTTPException(status_code=404, detail="Attachment not found")
-
-    task_id = attachment.task_id
-    filename = attachment.original_filename
-    try:
-        path = os.path.join(_task_attachment_dir(tenant_id), os.path.basename(attachment.file_url))
-        if os.path.exists(path):
-            os.remove(path)
-    except Exception:
-        pass
-
-    db.delete(attachment)
-    db.commit()
-
-    if current_user:
-        task = db.query(models.Task).filter(models.Task.id == task_id).first()
-        tn = task.task_number if task else task_id
-        _audit_log(db, current_user, "updated", task_id, f"Removed attachment '{filename}' from task {tn}")
-        db.commit()
-
-    task = db.query(models.Task).filter(models.Task.id == task_id).first()
-    return task_to_dict(task) if task else {"message": "Deleted"}
-
-
-def _sync_task_statuses(db: Session) -> None:
-    today = date.today()
-    changed = False
-
-    in_progress_count = db.query(models.Task).filter(
-        models.Task.status == "In Progress"
-    ).update({"status": "Pending"}, synchronize_session=False)
-    if in_progress_count:
-        changed = True
-
-    pending_to_overdue = db.query(models.Task).filter(
-        models.Task.deadline_date < today,
-        models.Task.status == "Pending",
-        models.Task.completion_date == None
-    ).update({"status": "Overdue"}, synchronize_session=False)
-    if pending_to_overdue:
-        changed = True
-
-    overdue_to_pending = db.query(models.Task).filter(
-        models.Task.status == "Overdue",
-        models.Task.completion_date == None,
-        or_(models.Task.deadline_date == None, models.Task.deadline_date >= today)
-    ).update({"status": "Pending"}, synchronize_session=False)
-    if overdue_to_pending:
-        changed = True
-
-    if changed:
-        db.commit()
 
 
 @router.get("/")
@@ -682,7 +472,6 @@ def get_tasks(
     priority: Optional[str] = None,
     is_today: Optional[bool] = None,
     is_pinned: Optional[bool] = None,
-    has_attachments: Optional[bool] = None,
     search: Optional[str] = None,
     sort_by: Optional[str] = "deadline_date",
     sort_dir: Optional[str] = "asc",
@@ -711,10 +500,6 @@ def get_tasks(
         q = q.filter(models.Task.is_today == is_today)
     if is_pinned is not None:
         q = q.filter(models.Task.is_pinned == is_pinned)
-    if has_attachments is True:
-        q = q.filter(models.Task.attachments.any())
-    elif has_attachments is False:
-        q = q.filter(~models.Task.attachments.any())
     if search:
         search_term = _canonical_text(search) or search
         # Tasks where ANY assignee (via task_assignees) matches the term.
